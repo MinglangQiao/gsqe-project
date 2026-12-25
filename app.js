@@ -1,294 +1,889 @@
-// Interactive controllers for FVD-Enhancer Project Page:
-//  - Hero teaser play/pause
-//  - Module 2: Zero-drift packed split-screen video comparator (QF & QE)
-//  - Module 4: Synchronized 2x4 multi-method video gallery (QF & QE)
-//  - Module 5: Dynamic error-mask video + interactive 5-scene x 3/6/9-view overlay inspector
-//  - Module 7: 3D Geometry Recovery Explorer (RGB + Depth + Front/Top Gaussians)
-//  - Module 8: BibTeX clipboard copy
+// Keep the high-bitrate streams idle until their section is on screen.
 (() => {
   'use strict';
-
+  const byId = id => document.getElementById(id);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // =========================================================================
-  // 1. HERO TEASER TOGGLE
-  // =========================================================================
-  const teaserVideo = document.getElementById('teaser-video');
-  const teaserToggle = document.getElementById('teaser-toggle');
-  if (teaserVideo && teaserToggle) {
-    teaserToggle.addEventListener('click', () => {
-      if (teaserVideo.paused) {
-        teaserVideo.play().catch(() => {});
-        teaserToggle.textContent = 'Pause';
-      } else {
-        teaserVideo.pause();
-        teaserToggle.textContent = 'Play';
+  // Keep the active section visible in the horizontally scrollable mobile nav.
+  function initNavigation() {
+    const nav = document.querySelector('.site-header nav');
+    const links = [...nav.querySelectorAll('a[href^="#"]')];
+    const sections = links.map(link => byId(link.hash.slice(1)));
+    let current = -1, queued = false;
+
+    function updateEdges() {
+      nav.classList.toggle('has-prev', nav.scrollLeft > 1);
+      nav.classList.toggle('has-next', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
+    }
+
+    function update() {
+      queued = false;
+      const atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
+      const threshold = Math.min(185, innerHeight * .25);
+      let index = sections.length - 1;
+      while (index >= 0 && !atEnd && sections[index].getBoundingClientRect().top > threshold) index--;
+      if (index === current) return;
+      links[current]?.removeAttribute('aria-current');
+      current = index;
+      links[index]?.setAttribute('aria-current', 'location');
+      if (nav.scrollWidth <= nav.clientWidth) return;
+      const link = links[Math.max(index, 0)].getBoundingClientRect();
+      const bounds = nav.getBoundingClientRect();
+      if (link.left < bounds.left + 18 || link.right > bounds.right - 18) {
+        nav.scrollBy({left: link.left - bounds.left - (nav.clientWidth - link.width) / 2,
+          behavior: reducedMotion.matches ? 'instant' : 'smooth'});
       }
+    }
+    function queueUpdate() {
+      if (!queued) requestAnimationFrame(update);
+      queued = true;
+    }
+    window.addEventListener('scroll', queueUpdate, {passive: true});
+    nav.addEventListener('scroll', updateEdges, {passive: true});
+    window.addEventListener('resize', () => {
+      updateEdges();
+      links[current]?.removeAttribute('aria-current');
+      current = -1;
+      queueUpdate();
+    });
+    updateEdges();
+    update();
+  }
+
+  function mediaControls(video, button, area = video) {
+    let paused = reducedMotion.matches;
+    let visible = false;
+    function sync() {
+      if (visible && video.dataset.src && !video.hasAttribute('src')) {
+        video.src = video.dataset.src;
+        video.preload = 'auto';
+      }
+      if (button) button.textContent = paused ? 'Play' : 'Pause';
+      else video.setAttribute('aria-label', (paused ? 'Play' : 'Pause') + ' ' + (video.dataset.label || 'method comparison video'));
+      if (!visible || paused || document.hidden) return video.pause();
+      video.play().catch(err => {
+        if (err.name === 'NotAllowedError') { paused = true; sync(); }
+      });
+    }
+    function toggle(value = !paused) { paused = value; sync(); }
+    button?.addEventListener('click', () => toggle());
+    document.addEventListener('visibilitychange', sync);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(area);
+    return { toggle, sync };
+  }
+
+  // Each pair of renders lives in one stream. Paint on decoded frames, not on a timer.
+  function onFrames(video, paint) {
+    let pending = false;
+    function next() {
+      if (pending || video.paused) return;
+      pending = true;
+      const tick = (_, meta) => { pending = false; paint(meta?.mediaTime); next(); };
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick);
+      else requestAnimationFrame(tick);
+    }
+    video.addEventListener('play', next);
+    for (const event of ['loadeddata', 'seeked', 'pause']) video.addEventListener(event, () => paint());
+  }
+
+  function bindVideoGestures(video, player, step) {
+    let start;
+    video.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      start = event.clientX;
+      video.setPointerCapture(event.pointerId);
+    });
+    video.addEventListener('pointerup', event => {
+      if (start == null || !event.isPrimary) return;
+      const delta = start - event.clientX;
+      start = null;
+      if (Math.abs(delta) < 8) player.toggle();
+      if (Math.abs(delta) < 45) return;
+      step(Math.sign(delta));
+    });
+    video.addEventListener('pointercancel', () => { start = null; });
+    video.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(event.key)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.key === 'ArrowLeft') step(-1);
+      else if (event.key === 'ArrowRight') step(1);
+      else player.toggle();
     });
   }
 
-  // =========================================================================
-  // 2. ZERO-DRIFT PACKED SPLIT VIDEO EXPLORER
-  // =========================================================================
-  const SPLIT_CATALOG = {
+  const SCENES = {
     qf: [
-      {
-        id: 'split_qf_dl3dv_3v',
-        title: 'Glass Entrance',
-        meta: 'DL3DV-140 · 3 Views',
-        aspect: '16-9',
-        caption: '<b>DL3DV-140 &middot; 3 Views (QF)</b> &mdash; Glass Entrance. Floaters removed and door frames restored.',
-      },
-      {
-        id: 'split_qf_dl3dv_6v',
-        title: 'Barber Chairs',
-        meta: 'DL3DV-140 · 6 Views',
-        aspect: '16-9',
-        caption: '<b>DL3DV-140 &middot; 6 Views (QF)</b> &mdash; Barber Chairs. Sharp silhouettes and clean wall geometry.',
-      },
-      {
-        id: 'split_qf_dl3dv_9v',
-        title: 'Courtyard',
-        meta: 'DL3DV-140 · 9 Views',
-        aspect: '16-9',
-        caption: '<b>DL3DV-140 &middot; 9 Views (QF)</b> &mdash; Courtyard. Coherent outdoor rug, seating, and foliage.',
-      },
-      {
-        id: 'split_qf_tnt_3v',
-        title: 'Caterpillar',
-        meta: 'Tanks & Temples · 3v',
-        aspect: '16-9',
-        caption: '<b>Tanks &amp; Temples &middot; 3 Views (Zero-Shot QF)</b> &mdash; Caterpillar. Crisp cab and wheel details.',
-      },
-      {
-        id: 'split_qf_re10k_3v',
-        title: 'Living Room',
-        meta: 'RealEstate10K · 3v',
-        aspect: '16-9',
-        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot QF)</b> &mdash; Living Room. Ghosting removed, clean areas preserved.',
-      },
-      {
-        id: 'split_qf_m360_6v',
-        title: 'Kitchen (Lego)',
-        meta: 'Mip-NeRF 360 · 6v',
-        aspect: '3-2',
-        caption: '<b>Mip-NeRF 360 &middot; 6 Views (Zero-Shot QF)</b> &mdash; Kitchen. Streaks cleared around tabletop &amp; Lego.',
-      },
+      ['dl3dv_3v', 'Glass entrance', 'DL3DV-140 · 3 views'],
+      ['tnt_3v', 'Caterpillar', 'Tanks & Temples · 3 views'],
+      ['dl3dv_6v', 'Barber chairs', 'DL3DV-140 · 6 views'],
+      ['re10k_3v', 'Living room', 'RealEstate10K · 3 views'],
+      ['dl3dv_9v', 'Courtyard', 'DL3DV-140 · 9 views'],
+      ['m360_6v', 'Kitchen', 'Mip-NeRF 360 · 6 views'],
     ],
     qe: [
-      {
-        id: 'split_qe_dl3dv_3v',
-        title: 'Glass Entrance (QE)',
-        meta: 'DL3DV-140 · 3 Views',
-        aspect: '16-9',
-        caption: '<b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Few-step video enhancement before 3DGS fine-tuning.',
-      },
-      {
-        id: 'split_qe_m360_3v',
-        title: 'Bonsai (QE)',
-        meta: 'Mip-NeRF 360 · 3v',
-        aspect: '3-2',
-        caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot QE)</b> &mdash; Crisp bonsai foliage and wheel contours.',
-      },
+      ['dl3dv_3v', 'Glass entrance', 'DL3DV-140 · 3 views'],
+      ['m360_3v', 'Bonsai', 'Mip-NeRF 360 · 3 views'],
+      ['dl3dv_6v', 'Barber chairs', 'DL3DV-140 · 6 views'],
+      ['tnt_6v', 'Truck', 'Tanks & Temples · 6 views'],
     ],
   };
 
-  function initSplitExplorer() {
-    const stage = document.getElementById('split-stage');
-    const video = document.getElementById('split-video');
-    const canvas = document.getElementById('split-canvas');
-    const divider = document.getElementById('split-divider');
-    const range = document.getElementById('split-range');
-    const caption = document.getElementById('split-caption');
-    const thumbs = document.getElementById('split-thumbs');
-    const stageBtns = [...document.querySelectorAll('[data-split-stage]')];
-    const playBtn = document.getElementById('split-play-btn');
-    const zoomBtn = document.getElementById('split-zoom-btn');
-    const sweepBtn = document.getElementById('split-sweep-btn');
-    if (!canvas || !video) return;
-    const ctx = canvas.getContext('2d');
+  // Native snapping handles touch and trackpads. Mouse drags use the same scene positions.
+  function createSceneReel(root, count, onChange) {
+    const rail = root.querySelector('.reel-window');
+    const dots = root.querySelector('.reel-dots');
+    let items = [], index = 0, drag = null;
+    const last = () => items.length - count();
+    const stride = () => (rail.scrollWidth - rail.clientWidth) / Math.max(1, last());
 
-    let currentStage = 'qf';
-    let currentScene = SPLIT_CATALOG.qf[0];
-    let splitPct = 48;
-    let zoomed = false;
-    let sweepRaf = 0;
-
-    function setSplit(val) {
-      splitPct = Math.max(2, Math.min(98, val));
-      range.value = String(splitPct);
-      stage.style.setProperty('--split', `${splitPct}%`);
+    function mark(i) {
+      index = Math.min(last(), Math.max(0, i));
+      [...dots.children].forEach((dot, j) => dot.setAttribute('aria-current', j === index));
+      items.forEach((item, j) => { item.node.inert = j < index || j >= index + count(); });
+      onChange(index, items.slice(index, index + count()).map(item => item.name).join(', '));
     }
-
-    function stopSweep() {
-      cancelAnimationFrame(sweepRaf);
-      sweepRaf = 0;
-      stage.classList.remove('sweeping');
-      sweepBtn.textContent = 'Sweep Enhancement ▷';
+    function go(i, animate = true) {
+      const target = i < 0 ? last() : i > last() ? 0 : i;
+      const smooth = animate && !reducedMotion.matches && Math.abs(target - index) === 1;
+      const left = stride() * target;
+      rail.scrollTo({left, behavior: smooth ? 'smooth' : 'instant'});
+      // During a slide the scroll listener updates the maps once the new scene is centered.
+      if (!smooth || Math.abs(rail.scrollLeft - left) < 1) mark(target);
     }
-
-    function startSweep() {
-      stopSweep();
-      if (reducedMotion.matches) {
-        setSplit(12);
-        return;
-      }
-      stage.classList.add('sweeping');
-      sweepBtn.textContent = 'Stop Sweep □';
-      const t0 = performance.now();
-      function step(now) {
-        const u = Math.min(1, (now - t0) / 2600);
-        const eased = u * u * (3 - 2 * u);
-        setSplit(86 - eased * 74);
-        if (u < 1) sweepRaf = requestAnimationFrame(step);
-        else stopSweep();
-      }
-      sweepRaf = requestAnimationFrame(step);
-    }
-
-    function loadScene(scene) {
-      currentScene = scene;
-      stage.classList.toggle('aspect-3-2', scene.aspect === '3-2');
-      caption.innerHTML = scene.caption;
-      video.src = `assets/videos/${scene.id}.mp4`;
-      video.load();
-      video.play().catch(() => {});
-      playBtn.textContent = 'Pause Video';
-      thumbs.querySelectorAll('.thumb-card').forEach(el => {
-        el.classList.toggle('active', el.dataset.sceneId === scene.id);
+    function layout(nextItems = items, current = index) {
+      items = nextItems;
+      dots.replaceChildren();
+      items.slice(0, last() + 1).forEach((item, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.title = items.slice(i, i + count()).map(x => x.name).join(' and ');
+        dot.setAttribute('aria-label', 'Show ' + dot.title);
+        dot.addEventListener('click', () => go(i));
+        dots.append(dot);
       });
+      go(Math.min(last(), current), false);
     }
 
-    function renderThumbs() {
-      const list = SPLIT_CATALOG[currentStage];
-      thumbs.innerHTML = '';
-      list.forEach(scene => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `thumb-card ${scene.id === currentScene.id ? 'active' : ''}`;
-        btn.dataset.sceneId = scene.id;
-        btn.innerHTML = `
-          <img src="assets/videos/thumbs/thumb_${scene.id}.webp" alt="${scene.title}" loading="lazy">
-          <strong>${scene.title}</strong>
-          <span>${scene.meta}</span>
-        `;
-        btn.addEventListener('click', () => loadScene(scene));
-        thumbs.appendChild(btn);
-      });
-    }
-
-    stageBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        currentStage = btn.dataset.splitStage;
-        stageBtns.forEach(b => {
-          const active = b === btn;
-          b.classList.toggle('active', active);
-          b.setAttribute('aria-selected', String(active));
-        });
-        currentScene = SPLIT_CATALOG[currentStage][0];
-        renderThumbs();
-        loadScene(currentScene);
-      });
-    });
-
-    range.addEventListener('input', () => {
-      stopSweep();
-      setSplit(range.valueAsNumber);
-    });
-    sweepBtn.addEventListener('click', () => (sweepRaf ? stopSweep() : startSweep()));
-    playBtn.addEventListener('click', () => {
-      if (video.paused) {
-        video.play().catch(() => {});
-        playBtn.textContent = 'Pause Video';
-      } else {
-        video.pause();
-        playBtn.textContent = 'Play Video';
+    root.querySelector('.reel-arrow.prev').addEventListener('click', () => go(index - 1));
+    root.querySelector('.reel-arrow.next').addEventListener('click', () => go(index + 1));
+    rail.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault(); go(index + (e.key === 'ArrowLeft' ? -1 : 1));
       }
     });
-    zoomBtn.addEventListener('click', () => {
-      zoomed = !zoomed;
-      zoomBtn.setAttribute('aria-pressed', String(zoomed));
-      zoomBtn.textContent = zoomed ? 'Zoom 1.0×' : 'Zoom 1.7×';
+    rail.addEventListener('scroll', () => {
+      const i = Math.round(rail.scrollLeft / stride());
+      if (!drag && i !== index) mark(i);
+    }, { passive: true });
+    // A viewport resize can reset the scroll offset even when the slide count is unchanged.
+    window.addEventListener('resize', () => {
+      if (!drag && items.length) rail.scrollTo({left: stride() * index, behavior: 'instant'});
     });
-
-    // Continuous 60fps canvas blit from single packed [Left | Right] video stream -> 0 frame drift!
-    function drawVideoFrame() {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      if (vw > 0 && vh > 0) {
-        const halfW = vw / 2;
-        if (canvas.width !== halfW || canvas.height !== vh) {
-          canvas.width = halfW;
-          canvas.height = vh;
-        }
-        const splitX = Math.round((splitPct / 100) * canvas.width);
-        const z = zoomed ? 1.7 : 1.0;
-        const srcW = halfW / z;
-        const srcH = vh / z;
-        const ox = (halfW - srcW) / 2;
-        const oy = (vh - srcH) / 2;
-
-        // Right side: FVD-Enhancer (Ours)
-        ctx.drawImage(video, halfW + ox, oy, srcW, srcH, 0, 0, canvas.width, canvas.height);
-
-        // Left side clipped to splitX: Initial Sparse-View 3DGS
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, splitX, canvas.height);
-        ctx.clip();
-        ctx.drawImage(video, ox, oy, srcW, srcH, 0, 0, canvas.width, canvas.height);
-        ctx.restore();
-      }
-      requestAnimationFrame(drawVideoFrame);
-    }
-
-    renderThumbs();
-    loadScene(currentScene);
-    setSplit(48);
-    requestAnimationFrame(drawVideoFrame);
+    rail.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { start: e.clientX, scroll: rail.scrollLeft, index };
+      rail.setPointerCapture(e.pointerId);
+      rail.classList.add('dragging');
+    });
+    rail.addEventListener('pointermove', e => {
+      if (drag) rail.scrollLeft = drag.scroll + drag.start - e.clientX;
+    });
+    rail.addEventListener('pointerup', e => {
+      if (!drag) return;
+      const delta = drag.start - e.clientX;
+      const i = drag.index + (Math.abs(delta) > 40 ? Math.sign(delta) : 0);
+      drag = null; rail.classList.remove('dragging'); go(i);
+    });
+    rail.addEventListener('lostpointercapture', () => { drag = null; rail.classList.remove('dragging'); });
+    return { layout, get index() { return index; } };
   }
 
-  // =========================================================================
-  // 4. MULTI-METHOD 2x4 SYNCHRONIZED VIDEO GALLERY
-  // =========================================================================
+  function initSplitExplorer() {
+    const track = byId('reel-track');
+    const tabs = [...document.querySelectorAll('[data-split-stage]')];
+    const narrow = matchMedia('(max-width: 760px)');
+    let items = [], paused = reducedMotion.matches;
+    let sweepFrame = 0, sweepStart = 0;
+    const count = () => narrow.matches ? 1 : 2;
+    const reel = createSceneReel(track.closest('.reel'), count, (_, label) => {
+      byId('reel-current').textContent = label;
+    });
+
+    function sync(item) {
+      const v = item.video;
+      if (!item.visible || document.hidden) { v.pause(); return; }
+      if (!v.hasAttribute('src')) {
+        v.preload = 'auto';
+        v.src = v.dataset.src;
+      }
+      if (paused) v.pause();
+      else v.play().catch(err => {
+        if (err.name === 'NotAllowedError') { paused = true; updatePlayback(); }
+      });
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        const item = items.find(x => x.stage === e.target);
+        if (item) {
+          item.visible = e.intersectionRatio > 0.24;
+        }
+      }
+      updatePlayback();
+    }, { threshold: [0, 0.24, 0.5] });
+
+    // Both dividers follow one eight-second cycle. Only the clip and handle move
+    // between decoded video frames, so dragging never needs to redraw a frame.
+    function sweep(now) {
+      const pct = 50 - 42 * Math.sin((now - sweepStart) * Math.PI / 4000);
+      for (const item of items) {
+        if (item.visible) item.follow(now, pct);
+      }
+      sweepFrame = requestAnimationFrame(sweep);
+    }
+    function updatePlayback() {
+      items.forEach(sync);
+      const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
+      if (active && !sweepFrame) {
+        sweepStart = performance.now();
+        sweepFrame = requestAnimationFrame(sweep);
+      } else if (!active && sweepFrame) {
+        cancelAnimationFrame(sweepFrame);
+        sweepFrame = 0;
+      }
+    }
+    function makeScene(mode, [key, name, meta]) {
+      const node = byId('scene-template').content.firstElementChild.cloneNode(true);
+      const stage = node.querySelector('.split-stage');
+      const video = node.querySelector('video');
+      const bar = node.querySelector('.split-divider');
+      const layers = [...node.querySelectorAll('canvas')].map(c => c.getContext('2d', {alpha: false}));
+      const id = 'split_' + mode + '_' + key;
+      let position = 50, fit = 1;
+      let resumeAt = 0, heldPosition = 50;
+      video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
+      video.muted = true;
+      stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
+      node.querySelector('strong').textContent = name;
+      node.querySelector('figcaption span').textContent = meta;
+      bar.setAttribute('aria-label', name + ', percentage of initial 3DGS');
+      function paint() {
+        if (video.readyState < 2 || !video.videoWidth || !node.isConnected) return;
+        const w = video.videoWidth / 2, h = video.videoHeight;
+        if (layers[0].canvas.width !== w || layers[0].canvas.height !== h) {
+          for (const {canvas} of layers) {
+            canvas.width = w; canvas.height = h;
+          }
+          // Keep the cut on the actual image for 3:2 scenes with side bars.
+          fit = Math.min(1, (w / h) / (16 / 9));
+          split(position);
+        }
+        layers.forEach((ctx, i) => ctx.drawImage(video, i * w, 0, w, h, 0, 0, w, h));
+        stage.classList.add('ready');
+      }
+      function split(pct) {
+        position = Math.min(100, Math.max(0, pct));
+        bar.setAttribute('aria-valuenow', Math.round(position));
+        stage.style.setProperty('--split', 50 + (position - 50) * fit + '%');
+      }
+      function hold() {
+        heldPosition = position;
+        resumeAt = performance.now() + 4000;
+      }
+      function follow(now, pct) {
+        if (now < resumeAt) return;
+        // Ease back into sync from the user's last position without a jump.
+        const t = Math.min(1, (now - resumeAt) / 1600);
+        split(heldPosition + (pct - heldPosition) * t * t * (3 - 2 * t));
+      }
+      function pointer(e) {
+        const rect = stage.getBoundingClientRect();
+        split(50 + 100 * ((e.clientX - rect.left) / rect.width - 0.5) / fit);
+      }
+      bar.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        e.stopPropagation();
+        resumeAt = Infinity;
+        bar.setPointerCapture(e.pointerId);
+        pointer(e);
+      });
+      bar.addEventListener('pointermove', e => {
+        if (bar.hasPointerCapture(e.pointerId)) pointer(e);
+      });
+      bar.addEventListener('lostpointercapture', hold);
+      bar.addEventListener('keydown', e => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          if (!e.repeat) { paused = !paused; updatePlayback(); }
+          return;
+        }
+        const step = e.shiftKey ? 10 : 2;
+        const values = {ArrowLeft: position - step, ArrowRight: position + step, Home: 0, End: 100};
+        if (!(e.key in values)) return;
+        e.preventDefault(); e.stopPropagation();
+        split(values[e.key]);
+        hold();
+      });
+      onFrames(video, paint);
+      track.append(node);
+      observer.observe(stage);
+      return { node, stage, video, name, follow, visible: false };
+    }
+
+    function select(mode) {
+      observer.disconnect();
+      for (const {video} of items) {
+        video.pause(); video.removeAttribute('src'); video.load();
+      }
+      track.replaceChildren();
+      tabs.forEach(tab => {
+        const active = tab.dataset.splitStage === mode;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-pressed', active);
+      });
+      items = SCENES[mode].map(scene => makeScene(mode, scene));
+      track.style.setProperty('--prev-scene', items.at(-1).stage.style.backgroundImage);
+      track.style.setProperty('--next-scene', items[0].stage.style.backgroundImage);
+      reel.layout(items, 0);
+      updatePlayback();
+    }
+    tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.splitStage)));
+    narrow.addEventListener('change', () => reel.layout());
+    document.addEventListener('visibilitychange', updatePlayback);
+    reducedMotion.addEventListener('change', () => {
+      paused = reducedMotion.matches;
+      updatePlayback();
+    });
+    select(tabs[0].dataset.splitStage);
+  }
+
+
+  // Each entry stores the two scanline origins and shared width (% of the
+  // center view), then clip-level MEt3R × 100 for the three baselines and ours.
+  // The paper reports initial 3DGS scores for the two DL3DV clips only.
+  const epiScenes = [
+    ['seminar', 'DL3DV-140 · Seminar room', 'Follow the chair backs in the blue strip.',
+      [20.83, 46.39, 22.92, 65.83, 37.5], [3.83, 4.23, 4.31, 1.68, 5.51]],
+    ['fountain', 'DL3DV-140 · Fountain', 'The blue strip traces the curved railing around the fountain.',
+      [27.08, 39.91, 27.08, 65.83, 37.5], [3.78, 3.85, 3.82, 2.18, 4.50]],
+    ['dining', 'Tanks & Temples · Banquet room', 'Compare the bright chair edges in the blue strip.',
+      [18.75, 42.69, 22.92, 63.98, 39.58], [4.63, 4.84, 4.80, 3.16]],
+    ['ignatius', 'Tanks & Temples · Ignatius', 'Both edges of the stone pedestal stay visible in the blue strip.',
+      [30.21, 34.35, 28.13, 62.13, 33.33], [4.70, 4.51, 4.57, 1.73]],
+    ['hallway', 'RealEstate10K · Hallway', 'Look for bright streaks crossing the wall beside the doorway.',
+      [21.88, 42.36, 25.00, 67.36, 46.87], [8.46, 6.34, 6.25, 2.02]],
+    ['driveway', 'RealEstate10K · Driveway', 'Follow the boundary between the house and the trees.',
+      [32.81, 37.64, 32.81, 62.64, 46.88], [5.33, 5.66, 5.93, 1.28]],
+    ['kitchen', 'Mip-NeRF 360 · Kitchen', 'The yellow bucket of the toy loader traces a curve in the blue strip.',
+      [28.24, 37.60, 25.67, 60.67, 41.08], [3.86, 4.08, 4.13, 2.57], 481],
+    ['bicycle', 'Mip-NeRF 360 · Bicycle', 'Compare the curved outlines of the bicycle in the two strips.',
+      [30.72, 57.24, 30.72, 75.49, 38.80], [6.81, 6.79, 7.07, 5.10], 478],
+  ];
+
+  function initConsistency() {
+    const root = document.querySelector('.epi-reel');
+    const rail = root.querySelector('.reel-window');
+    const buttons = [...root.querySelectorAll('[data-epi]')];
+    let baseline = buttons.findIndex(b => b.classList.contains('active'));
+
+    function updateColumn(item, column, key, label, score) {
+      const fig = item.node.children[column];
+      if (fig.dataset.method === key) return;
+      fig.dataset.method = key;
+      const caption = fig.querySelector('figcaption');
+      caption.textContent = label;
+      if (score != null) {
+        const value = document.createElement('span');
+        value.textContent = '(' + score.toFixed(2) + ')';
+        caption.append(value);
+      }
+      for (const image of fig.querySelectorAll('img')) {
+        image.src = 'assets/epi/' + item.id + '/' + key + '-' + image.dataset.kind + '.png';
+      }
+    }
+    function load(item) {
+      updateColumn(item, 0, 'initial', 'Initial 3DGS', item.scores[4]);
+      updateColumn(item, 1, buttons[baseline].dataset.epi, buttons[baseline].textContent, item.scores[baseline]);
+      updateColumn(item, 2, 'ours', 'Ours', item.scores[3]);
+      updateColumn(item, 3, 'gt', 'Ground truth');
+    }
+
+    // Load only the current spread and slides close to entering the viewport.
+    const nearby = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        const item = items.find(s => s.node === e.target);
+        item.nearby = e.isIntersecting;
+        if (item.nearby) load(item);
+      }
+    }, {rootMargin: '240px'});
+    const items = epiScenes.map(([id, name, hint, markers, scores, height]) => {
+      const node = document.createElement('div');
+      node.className = 'epi-slide';
+      node.setAttribute('role', 'group');
+      node.setAttribute('aria-label', name);
+      ['orange-x', 'orange-y', 'blue-x', 'blue-y', 'scan-width'].forEach((prop, i) => {
+        node.style.setProperty('--' + prop, markers[i] + '%');
+      });
+      node.style.setProperty('--frame-width', height ? 100 * 405 / height + '%' : '100%');
+      for (let i = 0; i < 4; i++) {
+        const figure = document.createElement('figure');
+        if (i === 2) figure.className = 'epi-ours';
+        figure.innerHTML = `
+          <figcaption></figcaption>
+          <div class="epi-frame"><div class="epi-center">
+            <img data-kind="view" alt="Center view with two scanlines">
+            <i class="epi-line epi-orange"></i><i class="epi-line epi-blue"></i>
+          </div></div>
+          <div class="epi-trace epi-orange"><img data-kind="orange" alt="Orange line across 47 views"></div>
+          <div class="epi-trace epi-blue"><img data-kind="blue" alt="Blue line across 47 views"></div>`;
+        node.append(figure);
+      }
+      rail.append(node);
+      nearby.observe(node);
+      return { node, name, id, hint, scores };
+    });
+    const reel = createSceneReel(root, () => 1, index => {
+      byId('epi-scene').textContent = items[index].name;
+      byId('epi-caption').textContent = items[index].hint;
+    });
+    reel.layout(items);
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      baseline = i;
+      buttons.forEach((b, j) => {
+        b.classList.toggle('active', j === i);
+        b.setAttribute('aria-pressed', j === i);
+      });
+      items.filter(item => item.nearby).forEach(load);
+    }));
+  }
+
+
+  // A row is [source frame, mean3, sd3, mean6, sd6, mean9, sd9] in dB.
+  // Computed from lossless RGB before encoding. The color scale alone clips to 5–35 dB.
+  const qualityFrames = {
+    'bus-stop': [
+      [2,24.96,7.73,27.33,8.37,27.82,8.08],[3,21.61,7.02,23.97,8.3,24.61,8.03],[4,19.76,6.54,22.21,7.98,22.89,7.73],[5,18.69,6.0,21.24,7.56,21.99,7.39],
+      [6,18.44,5.9,20.86,7.3,21.68,7.08],[7,18.17,5.94,20.67,7.24,21.45,6.96],[8,17.75,5.77,20.3,7.09,21.05,6.71],[9,17.14,5.6,19.82,6.97,20.61,6.57],
+      [10,16.81,5.6,19.32,6.82,20.3,6.48],[11,16.82,5.58,19.11,6.85,20.29,6.5],[12,16.83,5.59,19.01,7.0,20.32,6.52],[13,16.81,5.46,18.94,6.97,20.38,6.48],
+      [14,16.47,5.55,18.68,6.92,20.5,6.3],[15,16.07,5.29,18.35,6.96,20.4,6.31],[16,15.81,5.12,18.15,7.01,20.49,6.32],[17,15.62,4.96,17.97,7.01,20.59,6.29],
+      [18,15.54,5.07,17.89,7.0,20.87,6.23],[19,15.39,5.14,17.78,6.9,21.25,6.35],[20,15.47,5.25,17.69,6.92,21.71,6.44],[21,15.37,5.26,17.65,6.92,22.32,6.34],
+      [22,15.24,5.3,17.65,6.85,22.99,6.59],[23,15.13,5.29,17.56,6.72,23.9,7.06],[24,15.2,5.24,17.58,6.65,26.15,7.62],[26,15.25,5.14,17.66,6.44,26.14,7.59],
+      [27,15.25,5.09,17.65,6.35,24.2,7.39],[28,15.28,5.06,17.76,6.28,22.89,7.08],[29,15.26,4.98,17.92,6.19,22.22,7.14],[30,15.29,4.94,17.98,6.22,21.55,6.95],
+      [31,15.3,4.91,18.14,6.27,20.94,6.84],[32,15.43,4.93,18.34,6.32,20.53,6.68],[33,15.49,4.98,18.47,6.44,20.31,6.63],[34,15.59,4.96,18.64,6.46,20.09,6.59],
+      [35,15.77,5.02,18.82,6.52,19.84,6.53],[36,15.73,5.0,18.82,6.49,19.6,6.43],[37,15.69,4.98,18.89,6.53,19.49,6.46],[38,15.87,4.98,19.15,6.6,19.57,6.44],
+      [39,16.0,5.0,19.32,6.69,19.56,6.35],[40,16.3,5.15,19.64,6.78,19.81,6.4],[41,16.64,5.45,20.1,7.04,20.11,6.46],[42,16.62,5.51,20.43,7.32,20.33,6.36],
+      [43,16.71,5.62,20.59,7.68,20.28,6.42],[44,16.93,5.91,20.92,8.05,20.49,6.9],[45,17.45,6.14,21.44,8.17,20.88,7.07],[46,18.25,6.46,22.24,8.21,21.52,7.39],
+      [47,19.41,6.49,23.49,8.12,22.64,7.68],[48,21.35,6.62,25.22,8.08,24.38,7.86],[50,21.67,6.81,25.27,8.01,23.88,7.74],[51,20.5,7.02,23.78,8.23,22.26,7.58],
+      [52,19.4,6.23,22.95,7.97,21.49,7.23],[53,18.49,6.07,22.01,7.63,20.99,6.91],[54,17.62,6.03,21.17,7.23,20.8,6.56],[55,16.99,6.12,20.41,6.83,20.3,6.57],
+      [56,16.5,6.16,19.58,6.59,19.78,6.16],[57,16.02,6.18,19.09,6.45,19.4,5.88],[58,15.76,6.04,18.75,6.1,19.27,5.62],[59,15.6,6.05,18.41,5.95,19.25,5.63],
+      [60,15.48,6.12,18.2,5.94,19.15,5.73],[61,15.34,6.2,18.15,5.9,19.35,5.9],[62,15.43,6.4,18.25,5.85,19.78,6.05],[63,15.28,6.38,18.2,5.8,19.9,6.1],
+      [64,15.09,6.21,17.86,5.54,19.83,5.88],[65,15.0,6.18,17.82,5.45,19.78,5.7],[66,14.94,6.09,17.94,5.53,19.89,5.68],[67,14.84,6.04,18.0,5.67,20.06,5.79],
+      [68,14.94,6.2,18.18,5.78,20.47,6.02],[69,15.15,6.32,18.54,5.73,20.89,6.45],[70,14.98,6.44,18.47,5.97,21.86,7.15],[71,14.94,6.39,18.38,6.0,22.29,7.35],
+      [72,15.11,6.44,18.69,6.04,24.26,8.14],[74,15.11,6.4,18.94,5.92,24.89,8.37],[75,15.25,6.42,19.17,6.11,22.81,7.68],[76,15.36,6.52,19.2,6.2,22.05,7.42],
+      [77,15.47,6.59,19.21,6.34,21.35,7.32],[78,15.57,6.75,19.44,6.51,21.0,7.13],[79,15.61,6.89,19.62,6.56,20.58,6.7],[80,15.68,6.95,19.69,6.6,20.31,6.39],
+      [81,15.85,7.05,19.85,6.6,20.14,6.2],[82,16.04,7.11,20.01,6.51,20.12,5.92],[83,16.18,7.12,20.03,6.35,20.08,5.72],[84,16.47,7.12,20.14,6.18,20.03,5.55],
+      [85,16.74,6.99,20.34,6.08,20.16,5.49],[86,17.0,7.04,20.6,6.1,20.23,5.49],[87,17.41,7.22,20.92,6.13,20.29,5.45],[88,17.38,6.96,20.81,5.94,20.27,5.46],
+      [89,17.62,6.87,20.97,6.04,20.56,5.6],[90,18.19,7.17,21.43,6.32,21.12,5.73],[91,18.71,7.58,21.98,6.66,21.76,6.18],[92,19.24,7.84,22.58,7.01,22.45,6.79],
+      [93,19.83,7.65,23.08,6.98,23.13,7.23],[94,20.26,7.63,23.39,6.95,23.57,7.38],[95,20.5,7.27,23.76,6.83,24.26,7.49],[96,22.84,7.99,26.11,7.3,26.42,7.78],
+    ],
+    'classroom': [
+      [2,39.72,6.24,40.22,5.71,40.29,5.84],[3,36.17,7.59,37.16,7.09,37.82,7.22],[4,32.29,8.18,33.87,7.9,35.19,8.21],[5,30.16,8.47,31.66,8.27,33.44,8.71],
+      [6,28.98,8.73,30.3,8.75,32.35,9.3],[7,27.59,8.81,29.14,9.1,31.53,9.85],[8,26.17,8.76,27.46,9.02,30.23,10.1],[9,24.71,8.16,26.03,8.5,28.67,9.65],
+      [10,23.74,7.94,25.14,8.28,27.84,9.62],[11,23.28,7.84,24.55,8.18,27.41,9.73],[12,22.67,7.71,23.9,8.06,26.77,9.56],[13,22.19,7.69,23.37,8.01,26.25,9.43],
+      [14,21.58,7.68,22.78,7.81,25.67,9.21],[15,21.18,7.63,22.33,7.67,25.27,9.1],[16,20.82,7.51,21.97,7.6,25.07,9.12],[17,20.61,7.49,21.59,7.44,25.04,9.08],
+      [18,20.27,7.32,21.37,7.41,24.92,9.0],[19,19.86,7.03,21.02,7.16,24.88,9.04],[20,19.72,7.2,20.7,7.2,25.1,9.31],[21,19.62,7.55,20.19,7.07,25.85,9.6],
+      [22,19.37,7.3,19.86,6.99,27.24,9.88],[23,19.24,6.98,19.71,6.96,29.95,10.14],[24,19.12,6.88,19.58,6.98,33.69,9.64],[26,18.89,6.77,19.35,7.0,33.5,9.72],
+      [27,18.63,6.61,19.29,7.12,30.02,9.99],[28,18.41,6.52,19.25,7.22,27.31,9.93],[29,18.26,6.54,19.21,7.19,26.01,9.81],[30,18.21,6.45,19.23,7.18,25.17,9.64],
+      [31,18.18,6.4,19.26,7.28,24.5,9.44],[32,18.03,6.46,19.44,7.55,23.81,9.38],[33,17.86,6.29,19.43,7.42,23.38,9.12],[34,17.86,6.32,19.43,7.32,23.1,9.09],
+      [35,17.79,6.1,19.61,7.54,23.03,9.24],[36,17.91,6.1,19.81,7.7,23.02,9.23],[37,17.93,6.1,19.9,7.78,23.03,9.31],[38,18.12,6.48,20.02,7.84,23.13,9.31],
+      [39,18.37,6.72,20.23,7.91,23.13,9.23],[40,18.56,6.94,20.31,7.94,22.96,8.99],[41,18.66,6.89,20.57,8.03,23.07,8.99],[42,18.8,6.83,20.94,8.19,23.32,9.17],
+      [43,19.18,7.08,21.56,8.37,24.09,9.47],[44,19.88,7.24,22.4,8.48,25.17,9.46],[45,21.19,7.75,23.52,8.52,25.79,9.16],[46,22.76,8.15,24.99,8.68,27.15,9.31],
+      [47,24.83,8.41,26.91,8.79,29.21,9.37],[48,27.58,8.6,29.77,8.91,31.92,9.2],[50,26.92,8.99,29.03,9.24,31.61,9.53],[51,23.71,8.9,25.87,9.33,28.71,9.9],
+      [52,22.08,8.49,24.25,9.13,27.24,9.86],[53,21.0,8.07,23.24,8.85,26.29,9.72],[54,20.28,7.92,22.37,8.6,25.39,9.64],[55,19.55,7.54,21.48,8.38,24.62,9.49],
+      [56,18.95,7.02,20.68,8.07,23.85,9.24],[57,18.43,6.51,20.35,8.08,23.38,8.87],[58,18.13,6.4,20.24,7.99,23.2,8.72],[59,17.89,6.36,20.11,7.9,22.95,8.54],
+      [60,17.7,6.3,20.03,7.9,22.89,8.61],[61,17.52,6.21,19.98,7.97,22.83,8.56],[62,17.34,6.17,19.92,7.83,22.72,8.39],[63,17.11,6.11,19.9,7.82,22.55,8.27],
+      [64,16.98,5.99,20.19,7.98,22.5,8.11],[65,16.81,5.78,19.99,7.7,22.56,7.93],[66,16.79,5.78,19.8,7.49,22.89,7.88],[67,16.82,5.79,19.5,7.75,23.7,8.06],
+      [68,17.05,5.94,19.23,7.76,24.98,8.61],[69,17.2,6.04,19.3,8.06,26.56,9.06],[70,17.29,6.21,19.37,8.37,28.41,9.6],[71,17.29,6.26,19.37,8.53,30.89,9.63],
+      [72,17.27,6.25,19.46,8.55,34.49,9.01],[74,17.42,6.46,19.86,8.73,33.66,8.93],[75,17.37,6.4,19.97,8.7,31.02,9.54],[76,17.27,6.35,19.92,8.58,29.7,9.44],
+      [77,17.35,6.42,20.0,8.59,27.64,8.58],[78,17.23,6.16,20.11,8.55,26.32,8.36],[79,17.41,6.39,20.57,9.02,25.14,8.42],[80,17.46,6.42,20.42,9.17,24.06,8.22],
+      [81,17.38,6.14,20.26,8.82,23.41,7.92],[82,17.43,6.18,19.88,8.36,23.04,7.45],[83,17.66,6.19,19.83,8.0,23.02,7.0],[84,18.1,6.18,20.21,8.03,23.03,6.87],
+      [85,18.69,6.26,20.61,8.08,23.13,6.92],[86,19.18,6.32,20.93,8.1,23.07,6.94],[87,19.66,6.34,21.41,7.91,23.17,6.86],[88,20.1,6.57,22.0,8.1,23.53,7.12],
+      [89,20.76,6.9,22.86,8.59,24.13,7.49],[90,21.74,7.42,24.08,9.1,24.93,8.03],[91,22.16,7.5,24.48,9.07,25.1,8.02],[92,22.67,7.48,25.11,9.0,25.61,8.13],
+      [93,23.3,7.48,26.01,9.05,26.37,8.23],[94,24.28,7.19,27.04,8.49,27.17,7.7],[95,26.28,7.41,28.9,8.43,28.96,7.73],[96,31.29,8.43,33.58,8.61,33.69,7.84],
+    ],
+    'garden': [
+      [2,23.07,9.15,22.73,8.86,22.74,8.36],[3,21.48,9.13,21.01,8.96,21.12,8.41],[4,18.57,8.28,18.55,8.47,18.51,7.64],[5,17.4,8.01,17.37,7.75,17.25,6.95],
+      [6,16.89,7.96,16.87,7.51,16.77,6.74],[7,16.39,7.58,16.35,6.89,16.34,6.35],[8,16.05,7.89,16.1,7.01,16.05,6.24],[9,15.62,7.51,15.76,6.98,15.78,6.12],
+      [10,15.2,7.42,15.25,6.2,15.48,5.68],[11,14.73,6.89,14.83,5.86,15.23,5.41],[12,14.33,6.78,14.5,5.8,15.05,5.27],[13,13.96,6.52,14.06,5.4,14.82,4.88],
+      [14,13.65,6.22,13.76,5.15,14.71,4.7],[15,13.48,6.16,13.7,5.21,14.75,4.65],[16,13.45,6.32,13.73,5.37,14.93,4.53],[17,13.29,6.17,13.55,5.13,15.07,4.45],
+      [18,13.04,5.54,13.28,4.74,15.17,4.45],[19,12.99,5.53,13.22,4.65,15.32,4.38],[20,12.68,5.18,13.04,4.47,15.71,4.5],[21,12.43,4.63,12.94,4.35,16.51,4.78],
+      [22,12.3,4.26,12.85,4.11,17.43,4.85],[23,12.24,4.09,12.73,3.95,18.36,5.13],[24,12.19,4.01,12.6,3.92,20.37,5.55],[26,12.05,3.84,12.51,3.92,19.77,5.59],
+      [27,12.05,3.88,12.49,4.02,17.71,5.16],[28,12.07,3.9,12.44,3.98,16.46,4.87],[29,12.01,3.88,12.45,3.96,15.85,4.72],[30,11.97,3.86,12.35,3.94,15.67,4.53],
+      [31,12.03,3.94,12.49,3.89,15.46,4.31],[32,12.01,3.86,12.69,3.89,15.22,4.12],[33,12.03,3.78,12.84,3.89,14.97,3.61],[34,11.99,3.69,12.91,3.86,14.97,3.72],
+      [35,11.91,3.71,12.9,3.78,14.97,3.68],[36,11.76,3.64,12.75,3.74,14.8,3.59],[37,11.7,3.62,12.6,3.7,14.82,3.54],[38,11.74,3.63,12.62,3.6,14.7,3.4],
+      [39,12.05,3.55,12.91,3.53,14.82,3.46],[40,12.31,3.59,13.06,3.56,14.94,3.43],[41,12.52,3.46,13.28,3.43,15.14,3.36],[42,12.76,3.41,13.37,3.47,15.27,3.35],
+      [43,12.85,3.43,13.44,3.53,15.58,3.35],[44,13.26,3.35,13.72,3.73,15.98,3.48],[45,14.19,3.68,14.47,4.26,16.35,3.93],[46,15.46,4.5,15.75,4.83,17.09,4.63],
+      [47,16.94,6.2,16.88,5.68,18.05,5.72],[48,18.82,7.38,18.72,6.52,19.76,6.87],[50,18.56,6.35,18.63,6.12,19.92,6.07],[51,16.73,6.24,16.61,6.03,18.22,6.09],
+      [52,15.84,5.55,15.98,5.88,17.86,6.01],[53,15.38,5.98,15.48,5.66,18.05,6.18],[54,14.56,5.31,14.73,5.31,18.15,6.36],[55,14.59,6.04,14.45,5.3,17.42,5.81],
+      [56,14.38,6.03,14.03,5.3,16.57,5.77],[57,13.68,5.26,13.38,4.88,15.53,5.66],[58,13.26,4.85,13.16,4.69,15.07,5.11],[59,12.8,4.74,12.88,4.5,15.2,5.05],
+      [60,12.45,4.48,12.68,4.33,15.3,4.85],[61,12.19,4.13,12.4,4.16,15.62,4.99],[62,12.3,4.09,12.35,4.09,15.66,5.25],[63,12.27,4.18,12.46,3.97,15.82,5.39],
+      [64,12.28,4.26,12.58,3.99,15.81,5.53],[65,12.26,4.25,12.71,3.96,16.23,5.49],[66,12.23,4.37,12.75,3.82,16.61,5.61],[67,12.16,4.57,12.77,3.84,17.1,5.9],
+      [68,12.15,4.68,12.77,3.79,17.49,6.47],[69,12.15,4.75,12.78,3.81,17.97,6.98],[70,12.17,4.86,12.8,3.86,18.5,6.93],[71,12.2,4.88,12.89,3.89,19.52,7.09],
+      [72,12.21,4.9,12.97,3.87,22.16,7.8],[74,12.3,4.86,13.09,3.97,23.09,8.31],[75,12.35,4.77,13.14,4.06,20.44,7.86],[76,12.44,4.61,13.28,4.26,19.1,7.44],
+      [77,12.62,4.74,13.46,4.29,18.03,6.96],[78,12.84,4.71,13.71,4.29,17.33,6.69],[79,12.96,4.58,13.89,4.28,16.82,6.35],[80,13.07,4.44,13.98,4.31,16.18,5.97],
+      [81,13.1,4.38,14.09,4.4,15.67,5.74],[82,13.16,4.34,13.95,4.57,15.09,5.48],[83,13.15,4.15,13.57,4.32,14.53,5.1],[84,13.26,4.13,13.33,4.1,14.23,5.02],
+      [85,13.48,4.47,13.5,4.19,14.19,5.01],[86,13.58,4.55,13.6,4.28,14.15,4.87],[87,13.77,4.7,13.79,4.45,14.31,5.06],[88,13.92,4.56,14.01,4.61,14.54,5.16],
+      [89,13.91,4.48,14.09,4.54,14.51,5.02],[90,13.85,4.43,14.16,4.48,14.57,4.94],[91,13.72,4.29,14.14,4.41,14.42,4.62],[92,13.73,4.26,14.23,4.41,14.32,4.49],
+      [93,13.93,4.29,14.55,4.53,14.66,4.67],[94,14.68,4.51,15.13,4.83,15.26,5.0],[95,15.54,4.91,16.02,5.17,16.18,5.4],[96,17.16,5.65,17.58,5.88,17.88,6.07],
+    ],
+  };
+
+  function svgPart(parent, tag, attrs, label) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    if (label !== undefined) el.textContent = label;
+    parent.append(el);
+    return el;
+  }
+
+  // Use each clip's measured patch scores. Reference frames skipped by the
+  // video keep their original positions along the horizontal axis.
+  function drawTrajectory(frames) {
+    const svg = byId('quality-graph');
+    svg.replaceChildren();
+    const x = frame => 26 + (frame - frames[0][0]) * 286 / (frames.at(-1)[0] - frames[0][0]);
+    const y = score => 126 - (score - 10) * 3.8;
+    for (const tick of [10, 20, 30, 40]) {
+      svgPart(svg, 'line', { x1: 26, x2: 312, y1: y(tick), y2: y(tick), class: 'study-grid' });
+      svgPart(svg, 'text', { x: 19, y: y(tick) + 4, 'text-anchor': 'end' }, tick);
+    }
+    const clip = svgPart(svg, 'clipPath', { id: 'trajectory-past' });
+    const past = svgPart(clip, 'rect', { x: 0, y: 0, height: 134 });
+    const paths = svgPart(svg, 'g', { fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round' });
+    const cursor = svgPart(svg, 'line', { y1: 7, y2: 126, stroke: '#495947', 'stroke-width': 1.2 });
+    const points = [1, 3, 5].map((column, k) => {
+      const color = 'var(--view-' + k + ')';
+      const points = frames.map(row => x(row[0]).toFixed(2) + ',' + y(row[column]).toFixed(2)).join(' ');
+      svgPart(paths, 'polyline', { stroke: color, points, opacity: 0.28 });
+      svgPart(paths, 'polyline', { stroke: color, points, 'clip-path': 'url(#trajectory-past)' });
+      return svgPart(svg, 'circle', { r: 3.7, fill: color, stroke: 'white', 'stroke-width': 1.3 });
+    });
+    return row => {
+      const px = x(row[0]);
+      past.setAttribute('width', px);
+      cursor.setAttribute('x1', px);
+      cursor.setAttribute('x2', px);
+      points.forEach((dot, j) => {
+        dot.setAttribute('cx', px);
+        dot.setAttribute('cy', y(row[1 + j * 2]));
+      });
+    };
+  }
+
+  // Fig. 4(a,b), digitized from the vector paths at 5 dB bin centers.
+  // HQ ranges are separate, from the supplementary 50-scene regional table.
+  const patchStudy = {
+    GSFixer: {
+      gain: [12.68, 6.82, 3.89, 3.14, 2.37, 1.05, -0.59, -2.63, -5.15, -7.94],
+      rate: [3.77, 11.15, 21.8, 25.98, 31.92, 43.36, 54.17, 65.02, 79.8, 93.50],
+      hq: ['+1.57–2.48 dB', '29.61–35.35%'],
+    },
+    GeoQuery: {
+      gain: [7.57, 5.63, 3.54, 2.67, 1.97, 0.95, -0.34, -1.77, -3.71, -6.33],
+      rate: [2.87, 7.98, 15.43, 22, 31.70, 44.37, 55.35, 65.41, 77.98, 92.32],
+      hq: ['+0.99–2.29 dB', '29.61–40.41%'],
+    },
+    ArtifactWorld: {
+      gain: [13.17, 7.78, 4.93, 3.77, 2.50, 0.82, -0.98, -2.82, -5.31, -8.14],
+      rate: [1.37, 4.16, 9.06, 15.89, 29.42, 44.9, 57.13, 67.98, 83.88, 96.84],
+      hq: ['+1.58–2.50 dB', '29.31–36.03%'],
+    },
+    GenFusion: {
+      gain: [10.46, 5.12, 2.47, 1.29, -0.01, -1.98, -4.48, -7.50, -10.93, -14.38],
+      rate: [3.95, 13.09, 26.57, 37.04, 50.98, 67.98, 81.31, 90.39, 96.14, 98.98],
+      hq: ['+0.11–0.38 dB', '43.56–46.22%'],
+    },
+  };
+
+  function initPatchStudy() {
+    const panel = document.querySelector('.patch-study');
+    const methods = [...panel.querySelectorAll('.patch-methods button')];
+    const slider = byId('patch-bin');
+    const plots = [byId('gain-plot'), byId('rate-plot')];
+    let data, highlights, timer, visible = false, inspecting = false;
+    const x = bin => 38 + 39 * bin;
+
+    function draw(svg, isRate) {
+      svg.replaceChildren();
+      const y = v => isRate ? 134 - 1.2 * v : 74 - 4 * v;
+      const ticks = isRate ? [0, 25, 50, 75, 100] : [-15, -10, -5, 0, 5, 10, 15];
+      const band = svgPart(svg, 'rect', { x: x(0), y: 5, width: 39, height: 135, rx: 5, fill: '#e5ebdf' });
+      for (const v of ticks) {
+        const threshold = v === (isRate ? 50 : 0);
+        svgPart(svg, 'line', { x1: x(0), x2: x(10), y1: y(v), y2: y(v), class: threshold ? 'study-threshold' : 'study-grid' });
+        svgPart(svg, 'text', { x: 31, y: y(v) + 4, 'text-anchor': 'end' }, v + (isRate ? '%' : ''));
+      }
+      for (let i = 0; i <= 10; i += 2) {
+        svgPart(svg, 'text', { x: x(i), y: 156, 'text-anchor': 'middle' }, i * 5);
+      }
+      const series = svgPart(svg, 'g', { class: 'study-series' });
+      if (isRate) {
+        const points = data.rate.map((v, i) => x(i + .5) + ',' + y(v)).join(' ');
+        svgPart(series, 'polyline', { points, fill: 'none', stroke: '#be593d', 'stroke-width': 2.6 });
+      }
+      const marks = data.gain.map((v, i) => {
+        const cx = x(i + .5);
+        if (isRate) return svgPart(series, 'circle', { cx, cy: y(data.rate[i]), r: 4, fill: '#be593d', stroke: 'white', 'stroke-width': 1.4 });
+        return svgPart(series, 'rect', {
+          x: cx - 12, width: 24, y: Math.min(y(0), y(v)), height: Math.abs(v) * 4,
+          rx: 2, fill: v < 0 ? '#be593d' : '#367754',
+        });
+      });
+      return index => {
+        band.setAttribute('x', x(index));
+        marks.forEach((mark, j) => {
+          if (isRate) mark.setAttribute('r', j === index ? 6 : 3.7);
+          else mark.setAttribute('opacity', j === index ? 1 : .55);
+        });
+      };
+    }
+
+    function show(index) {
+      slider.value = index;
+      const bin = (index * 5) + '–' + (index * 5 + 5) + ' dB';
+      const delta = data.gain[index];
+      const gain = (delta > 0 ? '+' : '−') + Math.abs(delta).toFixed(2) + ' dB';
+      const rate = data.rate[index].toFixed(1) + '%';
+      byId('bin-value').textContent = bin;
+      byId('patch-gain').textContent = gain;
+      byId('patch-gain').classList.toggle('loss', delta < 0);
+      byId('patch-rate').textContent = rate;
+      slider.setAttribute('aria-valuetext', bin + ' input, mean change ' + gain + ', ' + rate + ' of patches lose PSNR');
+      highlights.forEach(highlight => highlight(index));
+    }
+
+    function schedule(delay = 1550) {
+      clearTimeout(timer);
+      if (!visible || inspecting || reducedMotion.matches || document.hidden) return;
+      timer = setTimeout(() => {
+        show((slider.valueAsNumber + 1) % 10);
+        schedule();
+      }, delay);
+    }
+
+    function select(button) {
+      const name = button.textContent;
+      data = patchStudy[name];
+      for (const b of methods) {
+        b.classList.toggle('active', b === button);
+        b.setAttribute('aria-pressed', b === button);
+      }
+      byId('hq-method').textContent = name;
+      byId('hq-gain').textContent = data.hq[0];
+      byId('hq-rate').textContent = data.hq[1];
+      highlights = plots.map((svg, i) => draw(svg, i === 1));
+      show(slider.valueAsNumber);
+      schedule(3500);
+    }
+    methods.forEach(button => button.addEventListener('click', () => select(button)));
+    slider.addEventListener('input', () => { show(slider.valueAsNumber); schedule(4500); });
+    slider.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      slider.setPointerCapture(e.pointerId);
+      inspecting = true;
+      clearTimeout(timer);
+    });
+    function release() { inspecting = false; schedule(4500); }
+    slider.addEventListener('pointerup', release);
+    slider.addEventListener('pointercancel', release);
+    slider.addEventListener('lostpointercapture', release);
+    for (const svg of plots) {
+      function inspect(e) {
+        const rect = svg.getBoundingClientRect();
+        const px = 438 * (e.clientX - rect.left) / rect.width;
+        show(Math.max(0, Math.min(9, Math.floor((px - x(0)) / 39))));
+      }
+      svg.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        svg.setPointerCapture(e.pointerId);
+        inspecting = true;
+        clearTimeout(timer);
+        inspect(e);
+      });
+      svg.addEventListener('pointermove', e => {
+        if (svg.hasPointerCapture(e.pointerId)) inspect(e);
+      });
+      svg.addEventListener('lostpointercapture', release);
+    }
+    select(methods[0]);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) panel.classList.add('revealed');
+      schedule();
+    }).observe(panel);
+    document.addEventListener('visibilitychange', () => schedule());
+    reducedMotion.addEventListener('change', () => schedule());
+  }
+
+
+  function initQualityDemo() {
+    const video = byId('quality-video');
+    const area = byId('quality-player');
+    const views = [...area.querySelectorAll('figure')].map(figure => ({
+      ctx: figure.querySelector('canvas').getContext('2d'),
+      value: figure.querySelector('figcaption span'),
+    }));
+    const scale = area.querySelector('.quality-scale canvas').getContext('2d');
+    const seek = byId('quality-seek');
+    const buttons = [...document.querySelectorAll('[data-quality-scene]')];
+    const hints = {
+      'bus-stop': 'The roofline stays sharp while the lettering on the signs breaks up.',
+      classroom: 'The green tables lose their edges even where the back wall stays clear.',
+      garden: 'The pond rim looks continuous from some angles and breaks apart from others.',
+    };
+    const player = mediaControls(video, null, area);
+    const fps = 10;
+    let scene, frames, trackFrame;
+
+    // The same 1944 × 1264 frame contains all four views and the PSNR colour scale.
+    function drawViews(row) {
+      views.forEach(({ ctx, value }, j) => {
+        const x = (j % 2) * 984;
+        const y = 64 + Math.floor(j / 2) * 592;
+        ctx.drawImage(video, x, y, 960, 512, 0, 0, 960, 512);
+        value.textContent = j
+          ? row[j * 2 - 1].toFixed(2) + ' ± ' + row[j * 2].toFixed(2)
+          : 'Frame ' + String(row[0]).padStart(3, '0');
+      });
+    }
+
+    function paint(time) {
+      if (video.readyState < 2 || !frames) return;
+      const i = Math.min(frames.length - 1, Math.floor((time ?? video.currentTime) * fps + 0.001));
+      const row = frames[i];
+      drawViews(row);
+      trackFrame(row);
+      seek.value = i;
+      const label = 'Frame ' + row[0];
+      byId('quality-position').textContent = label;
+      seek.setAttribute('aria-valuetext', label + ', mean patch PSNR ' + [row[1], row[3], row[5]].join(', ') + ' dB for 3, 6 and 9 views');
+    }
+
+    function select(i) {
+      scene = (i + buttons.length) % buttons.length;
+      const id = buttons[scene].dataset.qualityScene;
+      buttons.forEach((btn, j) => {
+        btn.classList.toggle('active', j === scene);
+        btn.setAttribute('aria-pressed', j === scene);
+      });
+      byId('quality-hint').textContent = hints[id];
+      frames = qualityFrames[id];
+      trackFrame = drawTrajectory(frames);
+      trackFrame(frames[0]);
+      seek.max = frames.length - 1;
+      seek.value = 0;
+      byId('quality-position').textContent = 'Frame ' + frames[0][0];
+      area.classList.remove('is-paused');
+      video.dataset.label = buttons[scene].textContent + ' patch quality video';
+      video.dataset.src = 'assets/videos/quality/' + id + '.mp4';
+      video.removeAttribute('src');
+      video.load();
+      player.sync();
+    }
+
+    onFrames(video, paint);
+    video.addEventListener('loadeddata', () => {
+      scale.drawImage(video, 342, 1193, 1549, 20, 0, 0, 1549, 20);
+    });
+    video.addEventListener('ended', () => select(scene + 1));
+    video.addEventListener('playing', () => area.classList.remove('is-paused'));
+    video.addEventListener('pause', () => area.classList.toggle('is-paused', video.paused && !video.ended));
+    video.addEventListener('loadeddata', () => area.classList.toggle('is-paused', video.paused));
+    buttons.forEach((btn, i) => btn.addEventListener('click', () => select(i)));
+    bindVideoGestures(video, player, delta => select(scene + delta));
+    seek.addEventListener('input', () => {
+      if (video.readyState < 1) return;
+      player.toggle(true);
+      video.currentTime = (seek.valueAsNumber + 0.1) / fps;
+    });
+    select(0);
+  }
+
+
+  function initStory() {
+    const video = byId('story-video');
+    const seek = byId('story-seek');
+    const input = byId('story-input');
+    const contexts = [...document.querySelectorAll('.stages canvas')].map(c => c.getContext('2d'));
+    const player = mediaControls(video, byId('story-toggle'), document.querySelector('.stages'));
+    let original = false;
+    function paint() {
+      if (video.readyState < 2) return;
+      // Clockwise from upper left: mask, enhanced view, original, refined render.
+      contexts.forEach((ctx, i) => {
+        const tile = original ? 3 : i;
+        ctx.drawImage(video, tile % 2 * 640, Math.floor(tile / 2) * 360, 640, 360, 0, 0, 640, 360);
+      });
+      const frame = Math.min(46, Math.floor(video.currentTime * 10 + 0.001));
+      seek.value = frame;
+      byId('story-frame').value = String(frame + 1).padStart(2, '0') + ' / 47';
+    }
+    onFrames(video, paint);
+    input.addEventListener('click', () => {
+      original = !original;
+      input.textContent = original ? 'Show stages' : 'Show input';
+      input.setAttribute('aria-pressed', original);
+      document.querySelector('.stages').classList.toggle('original', original);
+      paint();
+    });
+    seek.addEventListener('input', () => {
+      player.toggle(true);
+      video.currentTime = (seek.valueAsNumber + 0.1) / 10;
+    });
+  }
+
+
   const GRID_CATALOG = {
     qf: [
       {
         id: 'grid_qf_dl3dv_3v',
-        label: 'DL3DV-140 · 3v (Glass Entrance)',
-        caption: '<b>DL3DV-140 &middot; 3 Views (QF)</b> &mdash; Crisp architectural lines with minimal ghosting vs. all baselines.',
+        scene: 'Entrance', label: 'DL3DV-140 · 3v (Glass Entrance)',
+        caption: '<b>DL3DV-140 &middot; 3 Views (QF)</b> &mdash; Compare the glass doors and ceiling beams.',
       },
       {
         id: 'grid_qf_dl3dv_6v',
-        label: 'DL3DV-140 · 6v (Barber Chairs)',
-        caption: '<b>DL3DV-140 &middot; 6 Views (QF)</b> &mdash; Clear salon chairs and wall tiles where baselines collapse into floaters.',
+        scene: 'Salon', label: 'DL3DV-140 · 6v (Barber Chairs)',
+        caption: '<b>DL3DV-140 &middot; 6 Views (QF)</b> &mdash; Follow the edges of the barber chairs and wall tiles.',
       },
       {
         id: 'grid_qf_tnt_3v',
-        label: 'Tanks & Temples · 3v (Caterpillar)',
-        caption: '<b>Tanks &amp; Temples &middot; 3 Views (Zero-Shot QF)</b> &mdash; Faithful cab, tracks, and rear-wheel structure.',
+        scene: 'Loader', label: 'Tanks & Temples · 3v (Caterpillar)',
+        caption: '<b>Tanks &amp; Temples &middot; 3 Views (Zero-Shot QF)</b> &mdash; Compare the cab and rear tire of the Caterpillar loader.',
       },
       {
         id: 'grid_qf_re10k_3v',
-        label: 'RealEstate10K · 3v (Living Room)',
-        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot QF)</b> &mdash; Sharp fireplace details and clean room walls.',
+        scene: 'Living room', label: 'RealEstate10K · 3v (Living Room)',
+        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot QF)</b> &mdash; Look at the fireplace and the adjoining wall.',
       },
     ],
     qe: [
       {
         id: 'grid_qe_dl3dv_3v',
-        label: 'DL3DV-140 · 3v (Glass Entrance)',
-        caption: '<b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Sharper, temporally consistent novel views.',
+        scene: 'Entrance', label: 'DL3DV-140 · 3v (Glass Entrance)',
+        caption: '<b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Follow the door frames as the camera moves.',
       },
       {
         id: 'grid_qe_tnt_6v',
-        label: 'Tanks & Temples · 6v (Truck)',
-        caption: '<b>Tanks &amp; Temples &middot; 6 Views (Zero-Shot QE)</b> &mdash; Clean outdoor flatbed &amp; wheel arches.',
+        scene: 'Truck', label: 'Tanks & Temples · 6v (Truck)',
+        caption: '<b>Tanks &amp; Temples &middot; 6 Views (Zero-Shot QE)</b> &mdash; Compare the truck bed and wheel arches.',
       },
       {
         id: 'grid_qe_m360_3v',
-        label: 'Mip-NeRF 360 · 3v (Bonsai)',
-        caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot QE)</b> &mdash; Restored bonsai foliage without blurring clean regions.',
+        scene: 'Bonsai', label: 'Mip-NeRF 360 · 3v (Bonsai)',
+        caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot QE)</b> &mdash; Compare the fine leaves on the bonsai.',
       },
     ],
   };
@@ -298,26 +893,25 @@
     const pillsWrap = document.getElementById('grid-scene-pills');
     const caption = document.getElementById('grid-caption');
     const tabBtns = [...document.querySelectorAll('[data-grid-tab]')];
-    const playBtn = document.getElementById('grid-play-btn');
-    const speedBtn = document.getElementById('grid-speed-btn');
     const scrub = document.getElementById('grid-scrub');
     if (!video || !pillsWrap) return;
 
-    let currentTab = 'qf';
-    let currentItem = GRID_CATALOG.qf[0];
-    let slowMo = false;
+    let currentTab = tabBtns[0].dataset.gridTab;
+    let currentItem = GRID_CATALOG[currentTab][0];
     let scrubbing = false;
 
+    const player = mediaControls(video);
     function loadGrid(item) {
       currentItem = item;
       caption.innerHTML = item.caption;
-      video.src = `assets/videos/${item.id}.mp4`;
-      video.playbackRate = slowMo ? 0.5 : 1.0;
+      video.dataset.src = 'assets/videos/' + item.id + '.mp4?v=3';
+      video.removeAttribute('src');
       video.load();
-      video.play().catch(() => {});
-      playBtn.textContent = 'Pause';
+      scrub.value = '0';
+      player.sync();
       pillsWrap.querySelectorAll('.scene-pill').forEach(p => {
         p.classList.toggle('active', p.dataset.gridId === item.id);
+        p.setAttribute('aria-pressed', p.dataset.gridId === item.id);
       });
     }
 
@@ -327,8 +921,15 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `scene-pill ${item.id === currentItem.id ? 'active' : ''}`;
+        b.setAttribute('aria-pressed', item.id === currentItem.id);
         b.dataset.gridId = item.id;
-        b.textContent = item.label;
+        b.title = item.label;
+        b.setAttribute('aria-label', item.label);
+        const scene = document.createElement('span');
+        scene.textContent = item.scene;
+        const detail = document.createElement('span');
+        detail.textContent = item.label;
+        b.append(scene, detail);
         b.addEventListener('click', () => loadGrid(item));
         pillsWrap.appendChild(b);
       });
@@ -340,7 +941,7 @@
         tabBtns.forEach(b => {
           const active = b === btn;
           b.classList.toggle('active', active);
-          b.setAttribute('aria-selected', String(active));
+          b.setAttribute('aria-pressed', active);
         });
         currentItem = GRID_CATALOG[currentTab][0];
         renderPills();
@@ -348,23 +949,15 @@
       });
     });
 
-    playBtn.addEventListener('click', () => {
-      if (video.paused) {
-        video.play().catch(() => {});
-        playBtn.textContent = 'Pause';
-      } else {
-        video.pause();
-        playBtn.textContent = 'Play';
-      }
-    });
-    speedBtn.addEventListener('click', () => {
-      slowMo = !slowMo;
-      video.playbackRate = slowMo ? 0.5 : 1.0;
-      speedBtn.setAttribute('aria-pressed', String(slowMo));
-      speedBtn.textContent = slowMo ? 'Normal 1.0×' : 'Slow-Mo 0.5×';
+    bindVideoGestures(video, player, delta => {
+      const list = GRID_CATALOG[currentTab];
+      const next = list.indexOf(currentItem) + delta;
+      loadGrid(list[(next + list.length) % list.length]);
     });
     scrub.addEventListener('pointerdown', () => { scrubbing = true; });
-    scrub.addEventListener('pointerup', () => { scrubbing = false; });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      scrub.addEventListener(event, () => { scrubbing = false; });
+    }
     scrub.addEventListener('input', () => {
       if (video.duration) video.currentTime = (scrub.valueAsNumber / 1000) * video.duration;
     });
@@ -388,121 +981,156 @@
   ];
 
   function initMaskInspector() {
-    const vid = document.getElementById('mask-video');
-    const vidBtn = document.getElementById('mask-vid-btn');
-    if (vid && vidBtn) {
-      vidBtn.addEventListener('click', () => {
-        if (vid.paused) { vid.play().catch(() => {}); vidBtn.textContent = 'Pause'; }
-        else { vid.pause(); vidBtn.textContent = 'Play'; }
-      });
-    }
-
-    const pillsWrap = document.getElementById('mask-scene-pills');
+    mediaControls(byId('mask-video'), byId('mask-vid-btn'));
+    const track = byId('mask-track');
     const viewBtns = [...document.querySelectorAll('[data-mask-view]')];
-    const baseImg = document.getElementById('mask-base-img');
-    const heatImg = document.getElementById('mask-heat-img');
-    const badge = document.getElementById('mask-overlay-badge');
-    const opSlider = document.getElementById('mask-opacity-slider');
-    const underBtn = document.getElementById('mask-underlay-btn');
-    const cmpEnh = document.getElementById('mask-cmp-enhancer');
-    const cmpAw = document.getElementById('mask-cmp-aw');
-    const cmpOurs = document.getElementById('mask-cmp-ours');
-    const cmpGt = document.getElementById('mask-cmp-gt');
-    if (!pillsWrap || !baseImg) return;
-
-    let currentScene = MASK_SCENES[0].slug;
+    const opSlider = byId('mask-opacity-slider');
+    const underBtn = byId('mask-underlay-btn');
     let currentView = '3';
     let showGtUnderlay = false;
 
+    const slides = MASK_SCENES.map(({slug, label}) => {
+      const node = document.createElement('div');
+      node.className = 'mask-overlay-stage';
+      const base = new Image();
+      const heat = new Image();
+      base.loading = heat.loading = 'lazy';
+      base.draggable = heat.draggable = false;
+      heat.className = 'mask-heat';
+      heat.alt = 'Predicted error map';
+      node.append(base, heat);
+      track.append(node);
+      return { node, base, heat, slug, name: label };
+    });
+    const reel = createSceneReel(byId('mask-reel'), () => 1, (_, label) => {
+      byId('mask-current').textContent = label;
+    });
+
+    function directory(slide) {
+      return 'assets/masks/' + slide.slug + '_v' + currentView + '/';
+    }
     function updateOverlay() {
       const pct = opSlider.valueAsNumber;
-      heatImg.style.opacity = String(pct / 100);
-      badge.textContent = `${showGtUnderlay ? 'GT Image' : 'Input 3DGS (LQ)'} + Ours Error Map (${pct}%)`;
+      track.style.setProperty('--overlay-opacity', pct / 100);
+      byId('mask-overlay-badge').textContent =
+        (showGtUnderlay ? 'GT image' : 'Input 3DGS') + ' · ' + pct + '% overlay';
     }
-
-    function loadMaskCase() {
-      const dir = `assets/masks/${currentScene}_v${currentView}`;
-      baseImg.src = `${dir}/${showGtUnderlay ? 'gt_image.webp' : 'lq.webp'}`;
-      heatImg.src = `${dir}/ours.webp`;
-      cmpEnh.src = `${dir}/enhancer.webp`;
-      cmpAw.src = `${dir}/artifactworld.webp`;
-      cmpOurs.src = `${dir}/ours.webp`;
-      cmpGt.src = `${dir}/gt_soft.webp`;
+    function updateInputs() {
+      const file = showGtUnderlay ? 'gt_image.webp' : 'lq.webp';
+      slides.forEach(slide => {
+        slide.base.src = directory(slide) + file;
+        slide.base.alt = slide.name + (showGtUnderlay ? ', ground truth' : ', initial 3DGS render');
+      });
+      track.style.setProperty('--prev-scene', 'url("' + slides.at(-1).base.src + '")');
+      track.style.setProperty('--next-scene', 'url("' + slides[0].base.src + '")');
       updateOverlay();
     }
-
-    MASK_SCENES.forEach(s => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `scene-pill ${s.slug === currentScene ? 'active' : ''}`;
-      b.textContent = s.label;
-      b.addEventListener('click', () => {
-        currentScene = s.slug;
-        pillsWrap.querySelectorAll('.scene-pill').forEach(p => p.classList.toggle('active', p === b));
-        loadMaskCase();
+    function setViews(view) {
+      currentView = view;
+      viewBtns.forEach(btn => {
+        const active = btn.dataset.maskView === view;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active);
       });
-      pillsWrap.appendChild(b);
-    });
+      slides.forEach(slide => { slide.heat.src = directory(slide) + 'ours.webp'; });
+      updateInputs();
+    }
 
-    viewBtns.forEach(b => {
-      b.addEventListener('click', () => {
-        currentView = b.dataset.maskView;
-        viewBtns.forEach(x => x.classList.toggle('active', x === b));
-        loadMaskCase();
-      });
-    });
+    viewBtns.forEach(btn => btn.addEventListener('click', () => setViews(btn.dataset.maskView)));
 
-    opSlider.addEventListener('input', updateOverlay);
+    // Match the eight-second comparison sweep, resuming from the user's last opacity.
+    let visible = false, rising = true, pointer = null;
+    let frame = 0, idleTimer = 0;
+    function syncSweep() {
+      cancelAnimationFrame(frame);
+      if (!visible || document.hidden || reducedMotion.matches || pointer !== null || idleTimer) return;
+
+      const start = performance.now();
+      const phase = (rising ? 1 : -1) * Math.acos(1 - opSlider.valueAsNumber / 50);
+      function sweep(now) {
+        const angle = phase + Math.max(0, now - start) * Math.PI / 4000;
+        const pct = Math.round(50 - 50 * Math.cos(angle));
+        rising = Math.sin(angle) >= 0;
+        if (pct !== opSlider.valueAsNumber) {
+          opSlider.valueAsNumber = pct;
+          updateOverlay();
+        }
+        frame = requestAnimationFrame(sweep);
+      }
+      frame = requestAnimationFrame(sweep);
+    }
+    function waitForIdle() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = 0;
+        syncSweep();
+      }, 4000);
+      cancelAnimationFrame(frame);
+    }
+    opSlider.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      pointer = e.pointerId;
+      cancelAnimationFrame(frame);
+    });
+    function release(e) {
+      if (pointer === null || (e.type !== 'blur' && e.pointerId !== pointer)) return;
+      pointer = null;
+      waitForIdle();
+    }
+    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
+    opSlider.addEventListener('input', () => {
+      updateOverlay();
+      if (pointer === null) waitForIdle();
+    });
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncSweep();
+    }).observe(opSlider.closest('.mask-overlay-card'));
+    document.addEventListener('visibilitychange', syncSweep);
+    reducedMotion.addEventListener('change', syncSweep);
+
     underBtn.addEventListener('click', () => {
       showGtUnderlay = !showGtUnderlay;
-      underBtn.setAttribute('aria-pressed', String(showGtUnderlay));
+      underBtn.setAttribute('aria-pressed', showGtUnderlay);
       underBtn.textContent = showGtUnderlay ? 'Show Input LQ' : 'Show GT Image';
-      loadMaskCase();
+      updateInputs();
     });
-
-    loadMaskCase();
+    reel.layout(slides);
+    setViews(currentView);
   }
 
   // =========================================================================
   // 7. GRAND FINALE: 3D GEOMETRY RECOVERY EXPLORER
   // =========================================================================
+  const GEO_METHODS = [
+    { key: '3dgs', name: 'Initial 3DGS' },
+    { key: 'difix', name: 'Difix3D' },
+    { key: 'gsfixer', name: 'GSFixer' },
+    { key: 'artifactworld', name: 'ArtifactWorld' },
+    { key: 'ours', name: 'FVD-Enhancer (Ours · 1.00× Budget)', short: 'Ours' },
+    { key: 'gt', name: 'Full-View Reference (GT)', short: 'GT' },
+  ];
+  const GEO_ZERO_SHOT_METHODS = GEO_METHODS.filter(m => m.key !== 'artifactworld');
   const GEO_SCENES = [
     {
-      id: 'statue',
-      label: 'DL3DV-140 · Exhibition Hall Statue (9 Views)',
-      methods: [
-        { key: '3dgs', name: 'Initial 3DGS' },
-        { key: 'difix', name: 'Difix3D+' },
-        { key: 'gsfixer', name: 'GSFixer' },
-        { key: 'artifactworld', name: 'ArtifactWorld' },
-        { key: 'ours', name: 'FVD-Enhancer (Ours · 1.00× Budget)' },
-        { key: 'gt', name: 'Full-View Reference (GT)' },
-      ],
-      caption: '<b>FVD-Enhancer</b> separates foreground statue depth and aligns compact Gaussians to the true 3D surface under the same <b>1.00&times;</b> primitive budget.',
+      id: 'statue', label: 'DL3DV-140', short: 'DL3DV',
+      methods: GEO_METHODS,
+      caption: '<b>Exhibition hall statue · 9 views.</b> Compare the outline of the statue against the background in the depth map.',
     },
     {
-      id: 're10k',
-      label: 'RealEstate10K · Staircase (Zero-Shot)',
-      methods: [
-        { key: '3dgs', name: 'Initial 3DGS' },
-        { key: 'difix', name: 'Difix3D+' },
-        { key: 'gsfixer', name: 'GSFixer' },
-        { key: 'ours', name: 'FVD-Enhancer (Ours · 1.00× Budget)' },
-        { key: 'gt', name: 'Full-View Reference (GT)' },
-      ],
-      caption: 'Crisp stair railings in RGB and depth with clean front/top 3D Gaussian alignment.',
+      id: 'tnt', label: 'Tanks & Temples', short: 'TnT',
+      methods: GEO_ZERO_SHOT_METHODS,
+      caption: '<b>Caterpillar · Zero-shot.</b> Look at the tread on the loader’s front tire and the gap between the tire and the lifting arm.',
     },
     {
-      id: 'm360',
-      label: 'Mip-NeRF 360 · Living Room (Zero-Shot)',
-      methods: [
-        { key: '3dgs', name: 'Initial 3DGS' },
-        { key: 'difix', name: 'Difix3D+' },
-        { key: 'gsfixer', name: 'GSFixer' },
-        { key: 'ours', name: 'FVD-Enhancer (Ours · 1.00× Budget)' },
-        { key: 'gt', name: 'Full-View Reference (GT)' },
-      ],
-      caption: 'Removes floor floaters beside the rug and recovers clean depth planes at <b>1.00&times;</b> budget.',
+      id: 're10k', label: 'RealEstate10K', short: 'RE10K',
+      methods: GEO_ZERO_SHOT_METHODS,
+      caption: '<b>Staircase · Zero-shot.</b> Follow the stair railing in the RGB image and see how it separates from the wall in the depth map.',
+    },
+    {
+      id: 'm360', label: 'Mip-NeRF 360', short: 'M360',
+      methods: GEO_ZERO_SHOT_METHODS,
+      caption: '<b>Living room · Zero-shot.</b> Look for the narrow strip of wood flooring beside the rug.',
     },
   ];
 
@@ -511,12 +1139,10 @@
     const methodPills = document.getElementById('geo-method-pills');
     const rowsWrap = document.getElementById('geo-rows');
     const caption = document.getElementById('geo-caption');
-    const compareBtn = document.getElementById('geo-compare-btn');
     if (!scenePills || !rowsWrap) return;
 
     let currentScene = GEO_SCENES[0];
     let currentMethod = '3dgs';
-    let compareWithOurs = true;
 
     function buildGeoRow(sceneId, methodObj) {
       const dir = `assets/geometry/${sceneId}`;
@@ -544,7 +1170,7 @@
       const selObj = currentScene.methods.find(m => m.key === currentMethod) || currentScene.methods[0];
       const oursObj = currentScene.methods.find(m => m.key === 'ours');
       rowsWrap.appendChild(buildGeoRow(currentScene.id, selObj));
-      if (compareWithOurs && selObj.key !== 'ours' && oursObj) {
+      if (selObj.key !== 'ours' && oursObj) {
         rowsWrap.appendChild(buildGeoRow(currentScene.id, oursObj));
       }
     }
@@ -556,10 +1182,16 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `pill-btn ${m.key === currentMethod ? 'pill-btn-primary' : ''}`;
-        b.textContent = m.name;
+        b.textContent = m.short || m.name;
+        b.title = m.name;
+        b.setAttribute('aria-label', m.name);
+        b.setAttribute('aria-pressed', m.key === currentMethod);
         b.addEventListener('click', () => {
           currentMethod = m.key;
-          renderMethods();
+          for (const option of methodPills.children) {
+            option.setAttribute('aria-pressed', option === b);
+            option.classList.toggle('pill-btn-primary', option === b);
+          }
           renderRows();
         });
         methodPills.appendChild(b);
@@ -570,20 +1202,25 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `scene-pill ${sc.id === currentScene.id ? 'active' : ''}`;
-      b.textContent = sc.label;
+      b.title = sc.label;
+      b.setAttribute('aria-label', sc.label + ' (' + sc.short + ')');
+      b.setAttribute('aria-pressed', sc.id === currentScene.id);
+      const full = document.createElement('span');
+      full.textContent = sc.label;
+      const compact = document.createElement('span');
+      compact.className = 'geo-short';
+      compact.textContent = sc.short;
+      b.append(full, compact);
       b.addEventListener('click', () => {
         currentScene = sc;
-        scenePills.querySelectorAll('.scene-pill').forEach(p => p.classList.toggle('active', p === b));
+        scenePills.querySelectorAll('.scene-pill').forEach(p => {
+          p.classList.toggle('active', p === b);
+          p.setAttribute('aria-pressed', p === b);
+        });
         renderMethods();
         renderRows();
       });
       scenePills.appendChild(b);
-    });
-
-    compareBtn.addEventListener('click', () => {
-      compareWithOurs = !compareWithOurs;
-      compareBtn.setAttribute('aria-pressed', String(compareWithOurs));
-      renderRows();
     });
 
     renderMethods();
@@ -604,8 +1241,14 @@
     });
   }
 
+  initNavigation();
+  mediaControls(byId('teaser-video'), byId('teaser-toggle'));
   initSplitExplorer();
+  initQualityDemo();
+  initPatchStudy();
+  initStory();
   initGridGallery();
+  initConsistency();
   initMaskInspector();
   initGeometryExplorer();
 })();

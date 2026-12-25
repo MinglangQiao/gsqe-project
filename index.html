@@ -3,17 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7f0">
-  <meta name="description" content="FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model — video demos, interactive insights, and real-time throughput comparison.">
+  <meta name="theme-color" content="#f6f5ee">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%231a3325'/%3E%3Cellipse cx='12' cy='12' rx='8' ry='4.5' fill='%23a8d6b7' transform='rotate(-30 12 12)'/%3E%3Cellipse cx='19' cy='17' rx='4.5' ry='7.5' fill='%23e3c27c' fill-opacity='.9' transform='rotate(28 19 17)'/%3E%3C/svg%3E">
+  <meta name="description" content="FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model — interactive comparisons of sparse-view 3DGS rendering quality and enhancement speed.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model">
   <meta property="og:description" content="Distortion-aware few-step video differential diffusion for sparse-view 3D Gaussian Splatting enhancement.">
   <meta property="og:url" content="https://minglangqiao.github.io/gsqe-project/">
+  <meta property="og:image" content="https://minglangqiao.github.io/gsqe-project/assets/videos/thumbs/teaser.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
+  <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-enhancer-5">
-  <script defer src="gaussian-title.js?v=fvd-enhancer-5"></script>
-  <script defer src="animations.js?v=fvd-enhancer-5"></script>
-  <script defer src="app.js?v=fvd-enhancer-5"></script>
+  <link rel="stylesheet" href="styles.css?v=fvd-row-21-geo">
+  <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
+  <script defer src="animations.js?v=fvd-page-19"></script>
+  <script defer src="app.js?v=fvd-row-21-geo"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -28,6 +34,7 @@
         <a href="#explorer">Demos</a>
         <a href="#insights">Insights</a>
         <a href="#comparisons">Comparisons</a>
+        <a href="#consistency">Consistency</a>
         <a href="#mask-demo">Error Mask</a>
         <a href="#efficiency">Speed &amp; Quality</a>
         <a href="#geometry">3D Geometry</a>
@@ -65,240 +72,314 @@
         <span><sup>4</sup> Xiamen University of Technology</span>
         <span><sup>5</sup> Huaqiao University</span>
       </div>
+      <p class="hero-lede">FVD-Enhancer uses error maps to repair distorted regions in sparse views while preserving sharp details and keeping the Gaussian count fixed.</p>
 
       <div class="hero-links">
-        <a class="button button-primary" href="#explorer">Interactive Video Demos <span aria-hidden="true">&darr;</span></a>
-        <a class="button button-accent" href="#efficiency">Live Speed Race <span aria-hidden="true">&rarr;</span></a>
-        <span class="button button-muted" title="Manuscript under review — paper PDF will be released upon publication">Paper &middot; Under Review</span>
-        <span class="button button-muted" title="Code release coming soon">Code &middot; Coming Soon</span>
+        <a class="button button-primary" href="#explorer">Video demos <span aria-hidden="true">&darr;</span></a>
+        <a class="button button-accent" href="#efficiency">Performance <span aria-hidden="true">&rarr;</span></a>
+        <span class="button button-muted">Paper under review</span>
       </div>
-
-      <ul class="metric-strip" aria-label="Key highlights">
-        <li>
-          <strong>36 / 36 <small>#1</small></strong>
-          <span>Across 4 benchmarks &amp; 3/6/9 views (up to <b>+4.49 dB</b> on DL3DV-140)</span>
-        </li>
-        <li>
-          <strong>11.8% <small>vs 31–36%</small></strong>
-          <span>HQ region degradation rate &mdash; repairs artifacts, keeps clean zones sharp</span>
-        </li>
-        <li>
-          <strong>6.69 FPS <small>up to 29&times;</small></strong>
-          <span><b>Ours-Flash</b> (5.03B) speed &middot; <b>Ours-Full</b> leads at <b>21.02 dB</b></span>
-        </li>
-      </ul>
 
       <figure class="teaser-card">
         <div class="teaser-frame">
-          <video id="teaser-video" src="assets/videos/teaser.mp4" autoplay muted loop playsinline preload="metadata"></video>
-          <button class="media-toggle" id="teaser-toggle" type="button" aria-label="Pause teaser video">Pause</button>
+          <video id="teaser-video" poster="assets/videos/thumbs/teaser.jpg" src="assets/videos/teaser.mp4?v=2" muted loop playsinline preload="metadata" aria-label="Four camera paths before and after 3DGS fine-tuning"></video>
         </div>
         <figcaption class="teaser-caption">
-          <span><b>Sparse-View 3DGS &rarr; FVD-Enhancer</b> across 4 indoor &amp; outdoor benchmarks.</span>
-          <span class="hint-pill">Hover title to replay splat repair</span>
+          <span>Four scenes, three or six input views each.</span>
+          <button class="text-toggle" id="teaser-toggle" type="button">Pause</button>
         </figcaption>
       </figure>
     </header>
 
-    <!-- ==================== 2. INTERACTIVE SPLIT VIDEO EXPLORER ==================== -->
     <section id="explorer" class="container content-section" aria-labelledby="explorer-heading">
       <div class="section-header">
         <div>
-          <span class="eyebrow">Interactive Comparison</span>
-          <h2 id="explorer-heading">Before &amp; After Video Explorer</h2>
+          <span class="eyebrow">Interactive demos</span>
+          <h2 id="explorer-heading">Before &amp; after</h2>
         </div>
-        <p class="section-lead">Drag across live 3DGS trajectories or switch scenes across four benchmarks.</p>
+        <p class="section-lead">Swipe to change scenes. Drag the white divider to compare the same view before and after enhancement.</p>
       </div>
-
       <div class="explorer-toolbar">
-        <div class="segmented" role="tablist" aria-label="Enhancement stage">
-          <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-split-stage="qf">After 3DGS Fine-Tuning (QF)</button>
-          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-split-stage="qe">Direct Video Enhancement (QE)</button>
-        </div>
-        <div class="toolbar-actions">
-          <button class="pill-btn" id="split-play-btn" type="button">Pause Video</button>
-          <button class="pill-btn" id="split-zoom-btn" type="button" aria-pressed="false">Zoom 1.7&times;</button>
-          <button class="pill-btn pill-btn-primary" id="split-sweep-btn" type="button">Sweep Enhancement &#9655;</button>
+        <div class="segmented" role="group" aria-label="Enhancement stage">
+          <button class="seg-btn active" type="button" aria-pressed="true" data-split-stage="qe">Video enhancement (QE)</button>
+          <button class="seg-btn" type="button" aria-pressed="false" data-split-stage="qf">3DGS fine-tuning (QF)</button>
         </div>
       </div>
-
-      <figure class="split-stage-wrap">
-        <div class="split-stage" id="split-stage">
-          <video id="split-video" class="sr-video" muted loop playsinline autoplay preload="auto"></video>
-          <canvas id="split-canvas" aria-label="Synchronized before and after video comparison"></canvas>
-          <span class="video-badge video-badge-left"><i class="dot dot-warn"></i>Initial Sparse-View 3DGS</span>
-          <span class="video-badge video-badge-right"><i class="dot dot-ok"></i>FVD-Enhancer (Ours)</span>
-          <div class="split-divider" id="split-divider" aria-hidden="true">
-            <span class="split-handle"></span>
-          </div>
-          <input id="split-range" class="split-range" type="range" min="2" max="98" value="48" aria-label="Drag divider to compare initial 3DGS and FVD-Enhancer">
+      <div class="reel" role="region" aria-roledescription="carousel" aria-labelledby="explorer-heading">
+        <div class="reel-window" tabindex="0" aria-label="Scenes. Use left and right arrows to browse.">
+          <div id="reel-track" class="reel-track"></div>
         </div>
-        <figcaption class="split-meta">
-          <div id="split-caption"><b>DL3DV-140 &middot; 3 Input Views</b> &mdash; Glass Entrance. Severe floaters and broken door frames are restored into coherent, crisp geometry.</div>
-          <span class="sync-tag">Frame-locked single-stream sync</span>
-        </figcaption>
-      </figure>
-
-      <div class="thumb-strip" id="split-thumbs" aria-label="Select demo scene"></div>
+        <button class="reel-arrow prev" type="button" aria-label="Previous scene"></button>
+        <button class="reel-arrow next" type="button" aria-label="Next scene"></button>
+        <div id="reel-dots" class="reel-dots" role="group" aria-label="Choose a scene"></div>
+        <span id="reel-current" class="visually-hidden" aria-live="polite"></span>
+      </div>
+      <template id="scene-template">
+        <figure class="reel-item">
+          <div class="split-stage">
+            <video muted loop playsinline preload="none" aria-hidden="true"></video>
+            <canvas aria-hidden="true"></canvas>
+            <canvas class="enhanced" aria-hidden="true"></canvas>
+            <span class="clip-tag left">3DGS</span>
+            <span class="clip-tag right">Ours</span>
+            <div class="split-divider" role="slider" aria-keyshortcuts="Space Enter" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <span class="split-handle"></span>
+            </div>
+          </div>
+          <figcaption><strong></strong><span></span></figcaption>
+        </figure>
+      </template>
     </section>
 
-    <!-- ==================== 3. MOTIVATION & HIGH-LEVEL IDEA (VANISHGS-STYLE HTML ANIMATIONS) ==================== -->
     <section id="insights" class="container content-section" aria-labelledby="insights-heading">
       <div class="section-header">
         <div>
-          <span class="eyebrow">Motivation &amp; Idea</span>
-          <h2 id="insights-heading">Why Selective Enhancement?</h2>
+          <span class="eyebrow">Motivation</span>
+          <h2 id="insights-heading">Why enhance selectively?</h2>
         </div>
-        <p class="section-lead">Sparse-view distortion is highly uneven; blind uniform enhancement degrades clean regions.</p>
+        <p class="section-lead">FVD-Enhancer restores the outline of the shelf sign while keeping the two ceiling lights distinct.</p>
+      </div>
+      <!-- Matched images from Fig. 1. Both boxes use the original figure coordinates. -->
+      <figure class="interactive-panel real-example" aria-label="Two details from the same three-view reconstruction">
+        <div class="scene-overview">
+          <h3>Initial 3DGS · 3 views</h3>
+          <div class="scene-image">
+            <img loading="lazy" src="assets/regions/interior.png" width="1473" height="697" alt="A room with a pair of ceiling lights above a shelf. Two boxes mark the details shown alongside.">
+            <span class="focus-box lights"><span>Keep lights sharp</span></span>
+            <span class="focus-box sign"><span>Restore the sign</span></span>
+          </div>
+        </div>
+        <div class="detail-rows">
+          <div class="detail-heading"><span>Input</span><span>GSFixer</span><strong>Ours</strong></div>
+          <div class="detail-row lights">
+            <img loading="lazy" src="assets/regions/lights-input.png" width="603" height="340" alt="Input showing two ceiling spotlights">
+            <img loading="lazy" src="assets/regions/lights-gsfixer.png" width="514" height="289" alt="GSFixer blurs the edges of the two lights">
+            <img loading="lazy" src="assets/regions/lights-ours.png" width="514" height="289" alt="FVD-Enhancer keeps the two lights distinct">
+          </div>
+          <div class="detail-row sign">
+            <img loading="lazy" src="assets/regions/sign-input.png" width="603" height="340" alt="Input with a barely visible shelf sign">
+            <img loading="lazy" src="assets/regions/sign-gsfixer.png" width="514" height="289" alt="GSFixer recovers a blurred sign">
+            <img loading="lazy" src="assets/regions/sign-ours.png" width="514" height="289" alt="FVD-Enhancer restores the rectangular outline of the sign">
+          </div>
+        </div>
+      </figure>
+
+      <div id="observations" class="interactive-panel quality-panel">
+        <div class="segmented quality-scenes" role="group" aria-label="DL3DV quality examples">
+          <button type="button" class="seg-btn active" data-quality-scene="bus-stop" aria-pressed="true">Bus stop</button>
+          <button type="button" class="seg-btn" data-quality-scene="classroom" aria-pressed="false">Classroom</button>
+          <button type="button" class="seg-btn" data-quality-scene="garden" aria-pressed="false">Garden</button>
+        </div>
+        <div class="quality-player" id="quality-player">
+          <video id="quality-video" muted playsinline preload="none" tabindex="0" role="button" aria-keyshortcuts="Space Enter ArrowLeft ArrowRight" aria-describedby="quality-hint quality-key"></video>
+          <div class="quality-views">
+            <figure>
+              <figcaption><b>Ground truth</b><span></span></figcaption>
+              <canvas width="960" height="512" aria-hidden="true"></canvas>
+            </figure>
+            <figure>
+              <figcaption><b>3 views</b><span></span></figcaption>
+              <canvas width="960" height="512" aria-hidden="true"></canvas>
+            </figure>
+            <figure>
+              <figcaption><b>6 views</b><span></span></figcaption>
+              <canvas width="960" height="512" aria-hidden="true"></canvas>
+            </figure>
+            <figure>
+              <figcaption><b>9 views</b><span></span></figcaption>
+              <canvas width="960" height="512" aria-hidden="true"></canvas>
+            </figure>
+          </div>
+          <div class="quality-scale">
+            <b>Patch PSNR (dB)</b>
+            <div>
+              <canvas width="1549" height="20" aria-hidden="true"></canvas>
+              <div class="quality-ticks"><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span><span>35</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="quality-explanation">
+          <span class="eyebrow">Observation 1 · Uneven quality</span>
+          <h3 id="quality-hint"></h3>
+          <p id="quality-key">The maps shift from blue (low quality) to red (high quality) as the camera moves. Across 27 scenes, the average within-frame spread in patch PSNR is <b>about 15 dB</b> (P90 − P10).</p>
+        </div>
+        <div class="quality-trace">
+          <div class="trace-heading"><label for="quality-seek">Mean patch PSNR (dB)</label><span id="quality-position"></span></div>
+          <div class="trace-plot">
+            <svg id="quality-graph" viewBox="0 0 320 134" aria-hidden="true"></svg>
+            <input type="range" id="quality-seek" min="0" step="1" value="0" aria-label="Inspect a camera position">
+          </div>
+          <div class="trace-legend"><span>3 views</span><span>6 views</span><span>9 views</span></div>
+        </div>
       </div>
 
-      <!-- 3A: Motivation interactive canvas -->
-      <div class="interactive-panel">
+      <section id="protection" class="interactive-panel patch-study" aria-labelledby="patch-heading">
         <div class="panel-top">
           <div>
-            <h3>1. Uneven Quality &amp; High-Quality Protection</h3>
-            <p class="panel-sub">Scrub camera pose and compare uniform diffusion vs. differential diffusion.</p>
+            <span class="eyebrow">Observation 2 · Detail loss</span>
+            <h3 id="patch-heading">Sharper patches are more likely to lose quality.</h3>
           </div>
-          <div class="segmented" id="insight-mode-group" role="tablist" aria-label="Enhancement strategy">
-            <button class="seg-btn active" type="button" data-insight-mode="uniform">Uniform (Baselines)</button>
-            <button class="seg-btn" type="button" data-insight-mode="ours">Differential (Ours)</button>
+          <div class="segmented patch-methods" role="group" aria-label="Enhancement method">
+            <button type="button" class="seg-btn active" aria-pressed="true">GSFixer</button>
+            <button type="button" class="seg-btn" aria-pressed="false">GeoQuery</button>
+            <button type="button" class="seg-btn" aria-pressed="false">ArtifactWorld</button>
+            <button type="button" class="seg-btn" aria-pressed="false">GenFusion</button>
           </div>
         </div>
-
-        <div class="insight-grid">
-          <div class="canvas-box">
-            <canvas id="insight-canvas" width="760" height="390"></canvas>
-            <div class="canvas-controls">
-              <label class="range-inline">
-                <span>Camera Pose</span>
-                <input id="pose-slider" type="range" min="0" max="100" value="50">
-              </label>
-              <button class="pill-btn" id="pose-auto-btn" type="button" aria-pressed="true">Auto Orbit: On</button>
-            </div>
-          </div>
-
-          <aside class="insight-readout" id="insight-readout">
-            <div class="readout-card" id="readout-card-1">
-              <span class="readout-label">Observation 1 &middot; Non-Uniform Quality</span>
-              <p>Quality varies sharply across viewpoints and within each frame (&Delta;P &approx; 15 dB).</p>
-            </div>
-            <div class="readout-card" id="readout-card-2">
-              <span class="readout-label">Observation 2 &middot; HQ Protection</span>
-              <div class="stat-compare">
-                <div>
-                  <small>HQ Degradation Rate</small>
-                  <strong id="hq-dr-val" class="val-warn">31% – 36%</strong>
-                </div>
-                <div>
-                  <small>HQ Patch Gain</small>
-                  <strong id="hq-gain-val" class="val-muted">+1.6 to +2.5 dB</strong>
-                </div>
-              </div>
-              <p id="hq-mode-desc">Uniform enhancement blurs already-clean regions while fixing artifacts.</p>
-            </div>
-          </aside>
+        <div class="patch-charts">
+          <figure>
+            <figcaption>Mean PSNR change <strong id="patch-gain"></strong></figcaption>
+            <svg id="gain-plot" viewBox="0 0 438 160" aria-hidden="true"></svg>
+          </figure>
+          <figure>
+            <figcaption>Patches losing quality <strong id="patch-rate"></strong></figcaption>
+            <svg id="rate-plot" viewBox="0 0 438 160" aria-hidden="true"></svg>
+          </figure>
         </div>
-      </div>
+        <div class="patch-caption">
+          <label for="patch-bin">Initial patch PSNR <strong id="bin-value"></strong></label>
+          <input type="range" id="patch-bin" min="0" max="9" step="1" value="0" aria-label="Initial patch PSNR interval">
+          <span>27 scenes · 3, 6 and 9 views</span>
+        </div>
+        <div class="hq-summary">
+          <div><h4>High-quality patches</h4><span>50 scenes · range across 3, 6 and 9 views</span></div>
+          <table aria-label="Quality of initially high-quality patches after enhancement">
+            <thead><tr><th scope="col">Method</th><th scope="col">PSNR gain</th><th scope="col">Quality loss rate</th></tr></thead>
+            <tbody>
+              <tr><th scope="row" id="hq-method"></th><td id="hq-gain"></td><td id="hq-rate"></td></tr>
+              <tr><th scope="row">FVD-Enhancer</th><td>+4.72–5.39 dB</td><td>11.82–13.04%</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-      <!-- 3B: High-level 3-stage conceptual pipeline animation -->
+
       <div class="interactive-panel pipeline-panel">
         <div class="panel-top">
           <div>
-            <h3>2. Three-Stage Overview</h3>
-            <p class="panel-sub">Spot artifacts &rarr; few-step selective video repair &rarr; budget-preserving 3DGS reallocation.</p>
+            <span class="eyebrow">Method · Glass entrance</span>
+            <h3>One entrance, three stages</h3>
           </div>
           <div class="toolbar-actions">
-            <button class="pill-btn" id="pipe-auto-btn" type="button" aria-pressed="true">Auto Cycle: On</button>
+            <button id="story-input" class="pill-btn" type="button" aria-pressed="false">Show input</button>
+            <button id="story-toggle" class="pill-btn" type="button">Pause</button>
           </div>
         </div>
-
-        <div class="canvas-box pipeline-canvas-box">
-          <canvas id="pipeline-canvas" width="1080" height="300"></canvas>
+        <video id="story-video" data-src="assets/videos/glass-stages.mp4" muted loop playsinline preload="none" aria-hidden="true"></video>
+        <div class="stages">
+          <figure>
+            <canvas width="640" height="360" aria-label="Input and predicted distortion in blue"></canvas>
+            <figcaption><h4><span>01</span> Locate errors</h4><p>Blue marks where the model predicts distortion around the doors.</p></figcaption>
+          </figure>
+          <figure>
+            <canvas width="640" height="360" aria-label="Enhanced novel view before 3D fine-tuning"></canvas>
+            <figcaption><h4><span>02</span> Repair the video</h4><p>Few-step diffusion restores the door frames while making smaller changes to clear areas.</p></figcaption>
+          </figure>
+          <figure>
+            <canvas width="640" height="360" aria-label="Novel view rendered from the refined 3D Gaussians"></canvas>
+            <figcaption><h4><span>03</span> Refine the 3D scene</h4><p>The model moves redundant Gaussians to fill gaps without increasing their total number.</p></figcaption>
+          </figure>
         </div>
-
-        <ol class="stage-cards" id="pipeline-steps">
-          <li class="stage-card active" data-stage="0">
-            <span class="stage-num">01</span>
-            <div>
-              <h4>Spot Artifacts</h4>
-              <p>Pinpoint floaters, blur, and holes along the camera path while leaving clean areas calm.</p>
-            </div>
-          </li>
-          <li class="stage-card" data-stage="1">
-            <span class="stage-num">02</span>
-            <div>
-              <h4>Few-Step Differential Diffusion</h4>
-              <p>Start from the degraded clip (no distillation); repair artifacts strongly, keep clean regions intact.</p>
-            </div>
-          </li>
-          <li class="stage-card" data-stage="2">
-            <span class="stage-num">03</span>
-            <div>
-              <h4>Reallocate 3DGS (1.00&times; Budget)</h4>
-              <p>Shift redundant Gaussians into missing geometry for sharper RGB &amp; depth at the same primitive count.</p>
-            </div>
-          </li>
-        </ol>
+        <label class="story-timeline">Camera path <input id="story-seek" type="range" min="0" max="46" value="0" aria-label="Camera position"><output id="story-frame">01 / 47</output></label>
       </div>
     </section>
 
+
     <!-- ==================== 4. MULTI-METHOD 2x4 COMPARISON VIDEOS ==================== -->
     <section id="comparisons" class="container content-section" aria-labelledby="comparisons-heading">
-      <div class="section-header">
-        <div>
-          <span class="eyebrow">8-Way Video Gallery</span>
-          <h2 id="comparisons-heading">Comparison with Baselines</h2>
-        </div>
-        <p class="section-lead">Frame-locked trajectory comparisons across 3DGS Fine-Tuning (QF) and Direct Enhancement (QE).</p>
-      </div>
-
       <div class="explorer-toolbar">
-        <div class="segmented" role="tablist" aria-label="Comparison task">
-          <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-grid-tab="qf">After 3DGS Fine-Tuning (QF &middot; 36/36 #1)</button>
-          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-grid-tab="qe">Direct Enhancement (QE &middot; 30/36 #1)</button>
+        <div>
+          <span class="eyebrow">Results</span>
+          <h2 id="comparisons-heading">Method comparison</h2>
         </div>
-        <div class="toolbar-actions">
-          <button class="pill-btn" id="grid-play-btn" type="button">Pause</button>
-          <button class="pill-btn" id="grid-speed-btn" type="button" aria-pressed="false">Slow-Mo 0.5&times;</button>
+        <div class="segmented" role="group" aria-label="Comparison task">
+          <button class="seg-btn active" type="button" aria-pressed="true" data-grid-tab="qe">Video enhancement (QE)</button>
+          <button class="seg-btn" type="button" aria-pressed="false" data-grid-tab="qf">3DGS fine-tuning (QF)</button>
         </div>
       </div>
 
-      <div class="scene-pills" id="grid-scene-pills" aria-label="Select comparison scene"></div>
+      <div class="scene-pills" id="grid-scene-pills" role="group" aria-label="Select comparison scene"></div>
 
       <figure class="grid-video-card">
         <div class="grid-video-wrap">
-          <video id="grid-video" autoplay muted loop playsinline preload="metadata"></video>
+          <video id="grid-video" tabindex="0" role="button" aria-keyshortcuts="Space Enter" muted loop playsinline preload="none"></video>
         </div>
         <figcaption class="grid-video-footer">
-          <div id="grid-caption"><b>DL3DV-140 &middot; 3 Input Views (Glass Entrance)</b> &mdash; FVD-Enhancer removes severe ghosting and recovers sharp architectural lines while maintaining temporal stability across viewpoints.</div>
+          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Sharper, temporally consistent novel views.</div>
           <div class="timeline-wrap">
             <input id="grid-scrub" type="range" min="0" max="1000" value="0" aria-label="Seek multi-method comparison video">
           </div>
         </figcaption>
       </figure>
+
+      <ul class="metric-strip" aria-label="Key results">
+        <li>
+          <strong>36 / 36 <small>first place</small></strong>
+          <span>After 3DGS fine-tuning across four datasets, with up to <b>+5.00&nbsp;dB</b> PSNR on DL3DV‑140.</span>
+        </li>
+        <li>
+          <strong>11.8% <small>vs 31.0%</small></strong>
+          <span>High-quality patches that lose PSNR. <b>Ours</b> vs GSFixer on DL3DV‑140 (3 views).</span>
+        </li>
+        <li>
+          <strong>6.69 FPS <small>up to 29&times;</small></strong>
+          <span><b>Ours-Flash</b> runs 6.6&times; as fast as ArtifactWorld and 29&times; as fast as GSFixer.</span>
+        </li>
+      </ul>
     </section>
+
+    <section id="consistency" class="container content-section" aria-labelledby="consistency-heading">
+      <div class="section-header">
+        <div>
+          <span class="eyebrow">9-view 3DGS fine-tuning</span>
+          <h2 id="consistency-heading">Multi-view consistency</h2>
+        </div>
+        <p class="section-lead">Stacking each marked line from 47 views, top to bottom, forms an epipolar plane image (EPI). Consistent edges leave smooth, continuous traces.</p>
+      </div>
+      <div class="interactive-panel epi-reel" role="region" aria-roledescription="carousel" aria-labelledby="consistency-heading">
+        <div class="panel-top">
+          <h3 id="epi-scene" aria-live="polite"></h3>
+          <div class="segmented" role="group" aria-label="Comparison method">
+            <button type="button" class="seg-btn" data-epi="difix" aria-pressed="false">Difix3D</button>
+            <button type="button" class="seg-btn active" data-epi="gsfixer" aria-pressed="true">GSFixer</button>
+            <button type="button" class="seg-btn" data-epi="artifactworld" aria-pressed="false">ArtifactWorld</button>
+          </div>
+        </div>
+        <div class="reel-window" tabindex="0" aria-label="Epipolar images. Use the arrow keys to change scenes."></div>
+        <div class="epi-foot">
+          <p id="epi-caption"></p>
+          <span>MEt3R × 100 · lower is better</span>
+        </div>
+        <div class="epi-nav">
+          <button type="button" class="reel-arrow prev" aria-label="Previous scene"></button>
+          <div class="reel-dots" role="group" aria-label="Choose a scene"></div>
+          <button type="button" class="reel-arrow next" aria-label="Next scene"></button>
+        </div>
+      </div>
+    </section>
+
 
     <!-- ==================== 5. ERROR MASK DYNAMIC DEMO & OVERLAY INSPECTOR ==================== -->
     <section id="mask-demo" class="container content-section" aria-labelledby="mask-heading">
       <div class="section-header">
         <div>
           <span class="eyebrow">Error Localization</span>
-          <h2 id="mask-heading">Distortion-Aware Error Mask</h2>
+          <h2 id="mask-heading">Where errors occur</h2>
         </div>
-        <p class="section-lead"><b>0.672 mIoU / 0.770 F1</b> vs. ArtifactWorld (0.492) &amp; 3DGS-Enhancer (0.305), with strong zero-shot generalization.</p>
+        <p class="section-lead">Darker blue indicates larger predicted errors. The mask reaches <b>0.672 mIoU</b> on DL3DV-140, compared with 0.492 for ArtifactWorld.</p>
       </div>
 
       <!-- 5A: Real 94-frame dynamic trajectory mask video -->
-      <div class="interactive-panel">
+      <div class="interactive-panel mask-video-panel">
         <div class="panel-top">
           <div>
-            <h3>Dynamic Trajectory Prediction (DL3DV-140 &middot; 3 Views)</h3>
-            <p class="panel-sub">Darker blue marks stronger predicted distortion along the 94-frame camera path.</p>
+            <h3>Park statue · 3 input views</h3>
+            <p class="panel-sub">Watch how the predicted errors move with the camera.</p>
           </div>
           <button class="pill-btn" id="mask-vid-btn" type="button">Pause</button>
         </div>
         <div class="mask-video-wrap">
-          <video id="mask-video" src="assets/videos/mask_trajectory_statue_v3.mp4" autoplay muted loop playsinline preload="metadata"></video>
+          <video id="mask-video" data-src="assets/videos/mask_trajectory_statue_v3.mp4?v=2" muted loop playsinline preload="none"></video>
         </div>
       </div>
 
@@ -306,57 +387,38 @@
       <div class="interactive-panel mask-inspector-panel">
         <div class="panel-top">
           <div>
-            <h3>Interactive Multi-View Overlay Inspector</h3>
-            <p class="panel-sub">Switch scenes &amp; view counts (3 &rarr; 6 &rarr; 9) or blend our predicted error map onto the rendered view.</p>
+            <h3>Compare error maps</h3>
+            <p class="panel-sub">Swipe to change scenes. Use the slider to adjust the blue overlay.</p>
           </div>
-          <div class="segmented" id="mask-view-group" aria-label="Select input view count">
+          <div class="segmented" id="mask-view-group" role="group" aria-label="Select input view count">
             <button class="seg-btn active" type="button" data-mask-view="3">3 Views</button>
             <button class="seg-btn" type="button" data-mask-view="6">6 Views</button>
             <button class="seg-btn" type="button" data-mask-view="9">9 Views</button>
           </div>
         </div>
 
-        <div class="scene-pills" id="mask-scene-pills" aria-label="Select mask scene"></div>
-
-        <div class="mask-inspector-grid">
-          <div class="mask-overlay-card">
-            <div class="mask-overlay-stage" id="mask-overlay-stage">
-              <img id="mask-base-img" alt="Distorted sparse-view 3DGS rendering">
-              <img id="mask-heat-img" alt="Predicted error heatmap overlay">
-              <span class="overlay-badge" id="mask-overlay-badge">LQ + Ours Error Map (60%)</span>
+        <div class="mask-overlay-card">
+          <div class="reel mask-reel" id="mask-reel" role="region" aria-roledescription="carousel" aria-label="Error map scenes">
+            <div class="mask-viewport">
+              <div class="reel-window" tabindex="0" aria-label="Error maps. Use left and right arrows to browse.">
+                <div class="reel-track" id="mask-track"></div>
+              </div>
+              <span class="overlay-badge" id="mask-overlay-badge"></span>
+              <button class="reel-arrow prev" type="button" aria-label="Previous error map scene"></button>
+              <button class="reel-arrow next" type="button" aria-label="Next error map scene"></button>
             </div>
-            <div class="mask-overlay-controls">
-              <label class="range-inline">
-                <span>Error Heatmap Overlay</span>
-                <input id="mask-opacity-slider" type="range" min="0" max="100" value="60">
-              </label>
-              <button class="pill-btn" id="mask-underlay-btn" type="button" aria-pressed="false">Show GT Image</button>
+            <div class="mask-scene-nav">
+              <span id="mask-current" aria-live="polite" aria-atomic="true"></span>
+              <div id="mask-dots" class="reel-dots" role="group" aria-label="Choose an error map scene"></div>
             </div>
           </div>
-
-          <div class="mask-quad">
-            <figure class="mask-tile">
-              <figcaption>3DGS-Enhancer <small>0.305 mIoU</small></figcaption>
-              <img id="mask-cmp-enhancer" alt="3DGS-Enhancer error prediction">
-            </figure>
-            <figure class="mask-tile">
-              <figcaption>ArtifactWorld <small>0.492 mIoU</small></figcaption>
-              <img id="mask-cmp-aw" alt="ArtifactWorld error prediction">
-            </figure>
-            <figure class="mask-tile mask-tile-ours">
-              <figcaption>FVD-Enhancer (Ours) <small>0.672 mIoU</small></figcaption>
-              <img id="mask-cmp-ours" alt="FVD-Enhancer predicted error map">
-            </figure>
-            <figure class="mask-tile">
-              <figcaption>GT Error Map <small>Reference</small></figcaption>
-              <img id="mask-cmp-gt" alt="Ground truth error map">
-            </figure>
+          <div class="mask-overlay-controls">
+            <label class="range-inline">
+              <span>Overlay</span>
+              <input id="mask-opacity-slider" type="range" min="0" max="100" value="60">
+            </label>
+            <button class="pill-btn" id="mask-underlay-btn" type="button" aria-pressed="false">Show GT Image</button>
           </div>
-        </div>
-        <div class="colorbar-row" aria-hidden="true">
-          <span>Low Error (0.0 &mdash; Preserve)</span>
-          <div class="colorbar-blues"></div>
-          <span>High Error (1.0 &mdash; Strong Repair)</span>
         </div>
       </div>
     </section>
@@ -365,10 +427,10 @@
     <section id="efficiency" class="container content-section" aria-labelledby="efficiency-heading">
       <div class="section-header">
         <div>
-          <span class="eyebrow">Quality &middot; Speed &middot; Size</span>
-          <h2 id="efficiency-heading">Leading Both Quality &amp; Speed</h2>
+          <span class="eyebrow">Efficiency</span>
+          <h2 id="efficiency-heading">Quality and speed</h2>
         </div>
-        <p class="section-lead">Single RTX PRO 6000 exclusive timing (150 clips). <b>Ours-Full</b> leads quality (<b>21.02 dB</b>); <b>Ours-Flash</b> reaches <b>6.69 FPS</b>.</p>
+        <p class="section-lead">Measured on a single NVIDIA RTX PRO 6000 GPU.</p>
       </div>
 
       <div class="efficiency-layout">
@@ -376,8 +438,8 @@
         <div class="interactive-panel chart-panel">
           <div class="panel-top">
             <div>
-              <h3>Quality vs. Speed Landscape</h3>
-              <p class="panel-sub">Area &prop; inference params (B). Hover bubbles or switch metrics.</p>
+              <h3>Quality vs. throughput</h3>
+              <p class="panel-sub">Bubble area shows parameter count. Select a bubble for details.</p>
             </div>
             <div class="toolbar-actions">
               <div class="segmented" id="chart-metric-group" aria-label="Select quality metric">
@@ -385,35 +447,26 @@
                 <button class="seg-btn" type="button" data-metric="ssim">SSIM &uarr;</button>
                 <button class="seg-btn" type="button" data-metric="lpips">LPIPS &darr;</button>
               </div>
-              <button class="pill-btn" id="chart-scale-btn" type="button" aria-pressed="false">Log FPS</button>
             </div>
           </div>
 
           <div class="bubble-stage" id="bubble-stage">
-            <svg id="bubble-svg" viewBox="0 0 760 440" role="img" aria-label="Interactive scatter bubble chart comparing FPS, quality, and parameter count across 8 methods"></svg>
+            <svg id="bubble-svg" viewBox="0 0 760 510" role="img" aria-label="Interactive scatter bubble chart comparing FPS, quality, and parameter count across 8 methods"></svg>
             <div class="chart-tooltip" id="chart-tooltip" hidden></div>
           </div>
           <div class="chart-legend">
             <span><i class="swatch swatch-ours-full"></i>Ours-Full (5.72B &middot; 21.02 dB &middot; 1.98 FPS)</span>
             <span><i class="swatch swatch-ours-flash"></i>Ours-Flash (5.03B &middot; 20.79 dB &middot; 6.69 FPS)</span>
-            <span><i class="swatch swatch-base"></i>Baselines (area &prop; total inference params)</span>
+            <span><i class="swatch swatch-base"></i>Other methods</span>
           </div>
         </div>
 
         <!-- 6B: Live 49-Frame Throughput Race Simulator -->
         <div class="interactive-panel race-panel">
           <div class="panel-top">
-            <div>
-              <h3>49-Frame Live Speed Race</h3>
-              <p class="panel-sub">Real-time throughput simulation across all 8 methods.</p>
-            </div>
-          </div>
-
-          <div class="race-controls">
-            <button class="pill-btn pill-btn-primary" id="race-start-btn" type="button">&#9654; Start Speed Race</button>
-            <button class="pill-btn" id="race-speed-btn" type="button" aria-pressed="true">3&times; Fast-Forward</button>
-            <button class="pill-btn" id="race-reset-btn" type="button">Reset</button>
-            <span class="race-clock" id="race-clock">0.0s</span>
+            <h3>Time to enhance 49 frames</h3>
+            <span class="race-clock" id="race-clock" role="timer" aria-label="Simulated time">0.0s</span>
+            <p class="panel-sub">Simulation at 3&times; speed using measured frame rates.</p>
           </div>
 
           <div class="race-tracks" id="race-tracks" aria-live="off"></div>
@@ -427,20 +480,14 @@
       <div class="section-header">
         <div>
           <span class="eyebrow">3D Geometry</span>
-          <h2 id="geometry-heading">Coherent 3D at 1.00&times; Budget</h2>
+          <h2 id="geometry-heading">3D detail at a fixed budget</h2>
         </div>
-        <p class="section-lead">Cleaner depth and surface-aligned 3D Gaussians without adding extra primitives.</p>
+        <p class="section-lead">Compare depth and Gaussian positions before and after refinement. FVD-Enhancer keeps the original number of Gaussians.</p>
       </div>
 
       <div class="interactive-panel geometry-panel">
-        <div class="explorer-toolbar geometry-toolbar">
-          <div class="scene-pills" id="geo-scene-pills" aria-label="Select 3D geometry scene"></div>
-          <div class="toolbar-actions">
-            <button class="pill-btn" id="geo-compare-btn" type="button" aria-pressed="true">Compare Side-by-Side with Ours</button>
-          </div>
-        </div>
-
-        <div class="geo-method-bar" id="geo-method-pills" aria-label="Select method to inspect"></div>
+        <div class="scene-pills" id="geo-scene-pills" role="group" aria-label="Select 3D geometry scene"></div>
+        <div class="geo-method-bar" role="group" id="geo-method-pills" aria-label="Select method to inspect"></div>
 
         <div class="geo-header-row">
           <span>Rendered RGB &amp; Zoom</span>
@@ -450,7 +497,7 @@
         </div>
 
         <div class="geo-rows" id="geo-rows"></div>
-        <p class="geo-footnote" id="geo-caption">While baselines leave the foreground statue fragmented with collapsed depth and sparse floating primitives, <b>FVD-Enhancer</b> cleanly separates foreground depth and concentrates compact Gaussians along the true 3D surface under the same 1.00&times; primitive count.</p>
+        <p class="geo-footnote" id="geo-caption" aria-live="polite"></p>
       </div>
     </section>
 
@@ -458,12 +505,11 @@
     <section id="bibtex" class="container content-section section-split" aria-labelledby="bibtex-heading">
       <div>
         <span class="eyebrow">Citation &amp; Release Status</span>
-        <h2 id="bibtex-heading">Resources &amp; BibTeX</h2>
+        <h2 id="bibtex-heading">BibTeX</h2>
       </div>
       <div class="resources-col">
         <ul class="resource-list">
           <li><span>Manuscript</span><small>Under review (PDF withheld during review)</small></li>
-          <li><span>Source Code &amp; Checkpoints</span><small>Coming soon</small></li>
           <li><span>Project Page</span><a href="https://minglangqiao.github.io/gsqe-project/">minglangqiao.github.io/gsqe-project</a></li>
         </ul>
 
