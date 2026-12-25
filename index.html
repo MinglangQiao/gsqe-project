@@ -16,10 +16,10 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-row-21-geo">
+  <link rel="stylesheet" href="styles.css?v=fvd-gallery-23">
   <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-row-21-geo"></script>
+  <script defer src="app.js?v=fvd-gallery-23"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -80,15 +80,12 @@
         <span class="button button-muted">Paper under review</span>
       </div>
 
-      <figure class="teaser-card">
-        <div class="teaser-frame">
-          <video id="teaser-video" poster="assets/videos/thumbs/teaser.jpg" src="assets/videos/teaser.mp4?v=2" muted loop playsinline preload="metadata" aria-label="Four camera paths before and after 3DGS fine-tuning"></video>
-        </div>
-        <figcaption class="teaser-caption">
-          <span>Four scenes, three or six input views each.</span>
-          <button class="text-toggle" id="teaser-toggle" type="button">Pause</button>
-        </figcaption>
-      </figure>
+      <div class="teaser-card" role="region" aria-label="Before and after 3DGS fine-tuning">
+        <div class="teaser-frame" id="teaser-track"></div>
+        <div class="teaser-thumbs" role="group" aria-label="Choose a scene"></div>
+        <span class="visually-hidden" id="teaser-help">Drag to compare, or use arrow keys. Click the video or press Space to pause or play.</span>
+        <span class="visually-hidden" id="teaser-status" aria-live="polite"></span>
+      </div>
     </header>
 
     <section id="explorer" class="container content-section" aria-labelledby="explorer-heading">
@@ -241,15 +238,24 @@
           <input type="range" id="patch-bin" min="0" max="9" step="1" value="0" aria-label="Initial patch PSNR interval">
           <span>27 scenes · 3, 6 and 9 views</span>
         </div>
-        <div class="hq-summary">
-          <div><h4>High-quality patches</h4><span>50 scenes · range across 3, 6 and 9 views</span></div>
-          <table aria-label="Quality of initially high-quality patches after enhancement">
-            <thead><tr><th scope="col">Method</th><th scope="col">PSNR gain</th><th scope="col">Quality loss rate</th></tr></thead>
-            <tbody>
-              <tr><th scope="row" id="hq-method"></th><td id="hq-gain"></td><td id="hq-rate"></td></tr>
-              <tr><th scope="row">FVD-Enhancer</th><td>+4.72–5.39 dB</td><td>11.82–13.04%</td></tr>
-            </tbody>
+        <div class="hq-summary" id="hq-summary">
+          <div class="hq-intro">
+            <h4 id="hq-heading">How often do sharp patches lose quality?</h4>
+            <p>Share of high-quality patches whose PSNR drops after enhancement on 50 DL3DV‑140 scenes.</p>
+            <div class="segmented hq-views" role="group" aria-label="Number of input views">
+              <button type="button" class="seg-btn" data-hq-views="3" aria-pressed="false">3 views</button>
+              <button type="button" class="seg-btn" data-hq-views="6" aria-pressed="false">6 views</button>
+              <button type="button" class="seg-btn active" data-hq-views="9" aria-pressed="true">9 views</button>
+            </div>
+          </div>
+          <table aria-labelledby="hq-heading hq-setting" aria-describedby="hq-domain">
+            <caption id="hq-setting" class="visually-hidden" aria-live="polite"></caption>
+            <thead>
+              <tr><th scope="col">Method</th><th scope="col">Loss rate ↓ <span>0–50%</span></th><th scope="col">PSNR gain ↑</th></tr>
+            </thead>
+            <tbody id="hq-results"></tbody>
           </table>
+          <small id="hq-domain">We evaluate Difix3D at 1024 × 576 and 3DGS-Enhancer (+STD) on the valid central crop.</small>
         </div>
       </section>
 
@@ -334,7 +340,7 @@
           <span class="eyebrow">9-view 3DGS fine-tuning</span>
           <h2 id="consistency-heading">Multi-view consistency</h2>
         </div>
-        <p class="section-lead">Stacking each marked line from 47 views, top to bottom, forms an epipolar plane image (EPI). Consistent edges leave smooth, continuous traces.</p>
+        <p class="section-lead">Each epipolar plane image (EPI) stacks one marked line across 47 views. The white cursor follows the current view. Consistent edges form smooth traces.</p>
       </div>
       <div class="interactive-panel epi-reel" role="region" aria-roledescription="carousel" aria-labelledby="consistency-heading">
         <div class="panel-top">
@@ -346,6 +352,11 @@
           </div>
         </div>
         <div class="reel-window" tabindex="0" aria-label="Epipolar images. Use the arrow keys to change scenes."></div>
+        <div class="epi-controls">
+          <button id="epi-play" type="button" aria-label="Pause camera path"></button>
+          <input id="epi-seek" type="range" min="0" max="46" step="1" value="23" aria-label="Camera view">
+          <span id="epi-position">View 24 / 47</span>
+        </div>
         <div class="epi-foot">
           <p id="epi-caption"></p>
           <span>MEt3R × 100 · lower is better</span>
@@ -369,17 +380,24 @@
         <p class="section-lead">Darker blue indicates larger predicted errors. The mask reaches <b>0.672 mIoU</b> on DL3DV-140, compared with 0.492 for ArtifactWorld.</p>
       </div>
 
-      <!-- 5A: Real 94-frame dynamic trajectory mask video -->
+      <!-- Aligned DL3DV-140 trajectories, 94 novel views per scene. -->
       <div class="interactive-panel mask-video-panel">
         <div class="panel-top">
           <div>
-            <h3>Park statue · 3 input views</h3>
-            <p class="panel-sub">Watch how the predicted errors move with the camera.</p>
+            <h3>DL3DV-140 · 3 input views</h3>
+            <p class="panel-sub">Swipe or select a scene to loop it.</p>
           </div>
-          <button class="pill-btn" id="mask-vid-btn" type="button">Pause</button>
+          <div class="segmented mask-clips" role="group" aria-label="Error map videos">
+            <button type="button" class="seg-btn active" aria-pressed="true" data-mask-clip="statue">Park statue</button>
+            <button type="button" class="seg-btn" aria-pressed="false" data-mask-clip="bookstore">Bookstore</button>
+            <button type="button" class="seg-btn" aria-pressed="false" data-mask-clip="busstop">Bus stop</button>
+            <button type="button" class="seg-btn" aria-pressed="false" data-mask-clip="entrance">Entrance</button>
+          </div>
+          <button class="pill-btn" id="mask-vid-btn" type="button" aria-controls="mask-video">Pause</button>
         </div>
         <div class="mask-video-wrap">
-          <video id="mask-video" data-src="assets/videos/mask_trajectory_statue_v3.mp4?v=2" muted loop playsinline preload="none"></video>
+          <video id="mask-video" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Space Enter" muted playsinline preload="none"></video>
+          <canvas id="mask-compact" width="792" height="816" aria-hidden="true"></canvas>
         </div>
       </div>
 

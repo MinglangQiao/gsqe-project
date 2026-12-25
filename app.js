@@ -202,16 +202,16 @@
     return { layout, get index() { return index; } };
   }
 
-  function initSplitExplorer() {
-    const track = byId('reel-track');
-    const tabs = [...document.querySelectorAll('[data-split-stage]')];
-    const narrow = matchMedia('(max-width: 760px)');
+  // The thumbnail picker and the reel share frame-accurate comparison
+  // rendering, but have independent playback and gesture state.
+  function createSplitPlayer(track, teaser = false) {
     let items = [], paused = reducedMotion.matches;
     let sweepFrame = 0, sweepStart = 0;
-    const count = () => narrow.matches ? 1 : 2;
-    const reel = createSceneReel(track.closest('.reel'), count, (_, label) => {
-      byId('reel-current').textContent = label;
-    });
+
+    function togglePlayback() {
+      paused = !paused;
+      updatePlayback();
+    }
 
     function sync(item) {
       const v = item.video;
@@ -222,7 +222,7 @@
       }
       if (paused) v.pause();
       else v.play().catch(err => {
-        if (err.name === 'NotAllowedError') { paused = true; updatePlayback(); }
+        if (v.isConnected && err.name === 'NotAllowedError') { paused = true; updatePlayback(); }
       });
     }
     const observer = new IntersectionObserver(entries => {
@@ -246,6 +246,10 @@
     }
     function updatePlayback() {
       items.forEach(sync);
+      if (teaser) {
+        track.classList.toggle('paused', paused);
+        byId('teaser-status').textContent = items[0].name + (paused ? ', paused' : ', playing');
+      }
       const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
       if (active && !sweepFrame) {
         sweepStart = performance.now();
@@ -255,6 +259,42 @@
         sweepFrame = 0;
       }
     }
+
+    // Leave horizontal swipes to the carousel below. In the teaser a drag
+    // anywhere moves the divider, while a tap toggles playback just once.
+    function bindTeaser(stage, bar, pointer, freeze, release) {
+      let gesture;
+      stage.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        stage.setPointerCapture(e.pointerId);
+        freeze();
+      });
+      stage.addEventListener('pointermove', e => {
+        if (gesture?.id !== e.pointerId) return;
+        const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
+        gesture.moved = true;
+        stage.classList.add('dragging');
+        pointer(e);
+      });
+      stage.addEventListener('pointerup', e => {
+        if (gesture?.id !== e.pointerId) return;
+        if (gesture.moved || Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) >= 5) {
+          pointer(e);
+        } else {
+          togglePlayback();
+        }
+      });
+      stage.addEventListener('lostpointercapture', e => {
+        if (gesture?.id !== e.pointerId) return;
+        release(gesture.moved ? 4000 : 0);
+        stage.classList.remove('dragging');
+        gesture = null;
+      });
+      bar.setAttribute('aria-describedby', 'teaser-help');
+    }
+
     function makeScene(mode, [key, name, meta]) {
       const node = byId('scene-template').content.firstElementChild.cloneNode(true);
       const stage = node.querySelector('.split-stage');
@@ -264,6 +304,11 @@
       const id = 'split_' + mode + '_' + key;
       let position = 50, fit = 1;
       let resumeAt = 0, heldPosition = 50;
+      if (teaser) {
+        video.id = 'teaser-video';
+        node.querySelector('.clip-tag.left').textContent = 'Initial 3DGS';
+        node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
+      }
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -289,9 +334,9 @@
         bar.setAttribute('aria-valuenow', Math.round(position));
         stage.style.setProperty('--split', 50 + (position - 50) * fit + '%');
       }
-      function hold() {
+      function hold(delay = 4000) {
         heldPosition = position;
-        resumeAt = performance.now() + 4000;
+        resumeAt = performance.now() + delay;
       }
       function follow(now, pct) {
         if (now < resumeAt) return;
@@ -303,21 +348,25 @@
         const rect = stage.getBoundingClientRect();
         split(50 + 100 * ((e.clientX - rect.left) / rect.width - 0.5) / fit);
       }
-      bar.addEventListener('pointerdown', e => {
-        if (!e.isPrimary || e.button !== 0) return;
-        e.stopPropagation();
-        resumeAt = Infinity;
-        bar.setPointerCapture(e.pointerId);
-        pointer(e);
-      });
-      bar.addEventListener('pointermove', e => {
-        if (bar.hasPointerCapture(e.pointerId)) pointer(e);
-      });
-      bar.addEventListener('lostpointercapture', hold);
+      if (teaser) {
+        bindTeaser(stage, bar, pointer, () => { resumeAt = Infinity; }, hold);
+      } else {
+        bar.addEventListener('pointerdown', e => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.stopPropagation();
+          resumeAt = Infinity;
+          bar.setPointerCapture(e.pointerId);
+          pointer(e);
+        });
+        bar.addEventListener('pointermove', e => {
+          if (bar.hasPointerCapture(e.pointerId)) pointer(e);
+        });
+        bar.addEventListener('lostpointercapture', () => hold());
+      }
       bar.addEventListener('keydown', e => {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
-          if (!e.repeat) { paused = !paused; updatePlayback(); }
+          if (!e.repeat) togglePlayback();
           return;
         }
         const step = e.shiftKey ? 10 : 2;
@@ -333,33 +382,77 @@
       return { node, stage, video, name, follow, visible: false };
     }
 
-    function select(mode) {
+    function setScenes(mode, scenes) {
       observer.disconnect();
       for (const {video} of items) {
-        video.pause(); video.removeAttribute('src'); video.load();
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
       }
       track.replaceChildren();
-      tabs.forEach(tab => {
-        const active = tab.dataset.splitStage === mode;
-        tab.classList.toggle('active', active);
-        tab.setAttribute('aria-pressed', active);
-      });
-      items = SCENES[mode].map(scene => makeScene(mode, scene));
-      track.style.setProperty('--prev-scene', items.at(-1).stage.style.backgroundImage);
-      track.style.setProperty('--next-scene', items[0].stage.style.backgroundImage);
-      reel.layout(items, 0);
+      items = scenes.map(scene => makeScene(mode, scene));
       updatePlayback();
+      return items;
     }
-    tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.splitStage)));
-    narrow.addEventListener('change', () => reel.layout());
     document.addEventListener('visibilitychange', updatePlayback);
     reducedMotion.addEventListener('change', () => {
       paused = reducedMotion.matches;
       updatePlayback();
     });
-    select(tabs[0].dataset.splitStage);
+    return setScenes;
   }
 
+  function initTeaser() {
+    const setScenes = createSplitPlayer(byId('teaser-track'), true);
+    const strip = document.querySelector('.teaser-thumbs');
+    let current = -1;
+    function choose(i) {
+      if (current === i) return;
+      current = i;
+      buttons.forEach((button, j) => button.setAttribute('aria-pressed', i === j));
+      setScenes('qf', [SCENES.qf[i]]);
+    }
+    const buttons = SCENES.qf.map(([key, name, meta], i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.title = name + ' · ' + meta;
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-controls', 'teaser-track');
+      const thumb = new Image();
+      thumb.alt = '';
+      thumb.src = 'assets/videos/thumbs/thumb_split_qf_' + key + '.webp';
+      thumb.draggable = false;
+      button.append(thumb);
+      button.addEventListener('click', () => choose(i));
+      strip.append(button);
+      return button;
+    });
+    choose(0);
+  }
+
+  function initSplitExplorer() {
+    const track = byId('reel-track');
+    const setScenes = createSplitPlayer(track);
+    const tabs = [...document.querySelectorAll('[data-split-stage]')];
+    const narrow = matchMedia('(max-width: 760px)');
+    const reel = createSceneReel(track.closest('.reel'), () => narrow.matches ? 1 : 2, (_, label) => {
+      byId('reel-current').textContent = label;
+    });
+    function select(mode) {
+      tabs.forEach(tab => {
+        const active = tab.dataset.splitStage === mode;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-pressed', active);
+      });
+      const items = setScenes(mode, SCENES[mode]);
+      track.style.setProperty('--prev-scene', items.at(-1).stage.style.backgroundImage);
+      track.style.setProperty('--next-scene', items[0].stage.style.backgroundImage);
+      reel.layout(items, 0);
+    }
+    tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.splitStage)));
+    narrow.addEventListener('change', () => reel.layout());
+    select(tabs[0].dataset.splitStage);
+  }
 
   // Each entry stores the two scanline origins and shared width (% of the
   // center view), then clip-level MEt3R × 100 for the three baselines and ours.
@@ -383,10 +476,175 @@
       [30.72, 57.24, 30.72, 75.49, 38.80], [6.81, 6.79, 7.07, 5.10], 478],
   ];
 
+  // A single 3 × 2 clip holds the six QF renders at identical camera poses.
+  // The first 47 frames advance through the paper's EPI, then retrace the path.
+  function createEpiPlayer(root) {
+    const tile = {initial: 0, difix: 1, gsfixer: 2, artifactworld: 3, ours: 4, gt: 5};
+    const fps = 12, views = 47, period = 2 * (views - 1);
+    const slider = byId('epi-seek'), button = byId('epi-play');
+    const count = byId('epi-position');
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.muted = video.loop = video.playsInline = true;
+    video.className = 'epi-source';
+    video.setAttribute('aria-hidden', 'true');
+    root.append(video);
+    let active = null, visible = false, paused = reducedMotion.matches;
+    let pending = null, position = 23;
+    let download = null, objectUrl = null, requested = null;
+    const contexts = [];
+
+    function indicate(i) {
+      position = i;
+      slider.value = i;
+      slider.setAttribute('aria-valuetext', 'View ' + (i + 1) + ' of ' + views);
+      count.textContent = 'View ' + String(i + 1).padStart(2, '0') + ' / ' + views;
+      active.node.style.setProperty('--epi-row', ((i + .5) / views * 100) + '%');
+    }
+
+    function draw(seconds = video.currentTime) {
+      if (!active?.node.firstElementChild.dataset.method || video.seeking || video.readyState < 2) return;
+      if (requested !== null) return;
+      const frame = Math.floor(seconds * fps + .001) % period;
+      const w = video.videoWidth / 3, h = video.videoHeight / 2;
+      for (const ctx of contexts) {
+        const {canvas} = ctx;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const slot = tile[canvas.closest('figure').dataset.method];
+        ctx.drawImage(video, slot % 3 * w, Math.floor(slot / 3) * h, w, h, 0, 0, w, h);
+      }
+      indicate(Math.min(frame, period - frame));
+      active.node.classList.add('epi-playing');
+    }
+
+    function next() {
+      if (pending !== null || video.paused || !visible) return;
+      const paint = (_, info) => {
+        pending = null;
+        draw(info?.mediaTime);
+        next();
+      };
+      pending = video.requestVideoFrameCallback
+        ? video.requestVideoFrameCallback(paint) : requestAnimationFrame(paint);
+    }
+
+    function stop() {
+      video.pause();
+      if (pending === null) return;
+      if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(pending);
+      else cancelAnimationFrame(pending);
+      pending = null;
+    }
+
+    function sync() {
+      button.setAttribute('aria-label', paused ? 'Play camera path' : 'Pause camera path');
+      button.classList.toggle('paused', paused);
+      if (!visible || document.hidden || !active) return stop();
+      if (download) return stop();
+      if (!video.hasAttribute('src')) {
+        if (paused) return;
+        video.src = 'assets/epi/' + active.id + '/views.mp4';
+      }
+      if (paused) return stop();
+      video.play().catch(error => {
+        if (error.name !== 'NotAllowedError') return;
+        paused = true;
+        sync();
+      });
+    }
+
+    function select(item) {
+      if (active === item) return;
+      stop();
+      download?.abort();
+      download = null;
+      requested = null;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+      if (video.hasAttribute('src')) {
+        video.removeAttribute('src');
+        video.load();
+      }
+      if (active) active.node.classList.remove('epi-playing');
+      for (const ctx of contexts) ctx.canvas.remove();
+      active = item;
+      contexts.length = 0;
+      for (const box of active.node.querySelectorAll('.epi-center')) {
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-hidden', 'true');
+        box.querySelector('img').after(canvas);
+        contexts.push(canvas.getContext('2d', {alpha: false}));
+      }
+      root.classList.remove('epi-unavailable');
+      indicate(23);
+      sync();
+    }
+
+    function seek() {
+      if (requested === null || download) return;
+      if (video.hasAttribute('src') && !video.readyState) return;
+      const seconds = (requested + .01) / fps;
+      if (objectUrl || (video.seekable.length && video.seekable.end(0) >= seconds)) {
+        requested = null;
+        video.currentTime = seconds;
+        return;
+      }
+      // Some static servers stream MP4 without byte ranges. A local Blob lets
+      // the same slider seek exactly, without interrupting normal streaming.
+      const controller = download = new AbortController();
+      fetch('assets/epi/' + active.id + '/views.mp4', {signal: controller.signal})
+        .then(response => {
+          if (!response.ok) throw new Error(response.status);
+          return response.blob();
+        })
+        .then(blob => {
+          if (controller.signal.aborted) return;
+          download = null;
+          objectUrl = URL.createObjectURL(blob);
+          video.src = objectUrl;
+          sync();
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          download = null;
+          requested = null;
+          sync();
+        });
+    }
+    video.addEventListener('loadedmetadata', seek);
+    video.addEventListener('loadeddata', () => draw());
+    video.addEventListener('seeked', () => draw());
+    video.addEventListener('playing', next);
+    video.addEventListener('error', () => {
+      stop();
+      active.node.classList.remove('epi-playing');
+      root.classList.add('epi-unavailable');
+    });
+    slider.addEventListener('input', () => {
+      paused = true;
+      requested = slider.valueAsNumber;
+      sync();
+      seek();
+    });
+    button.addEventListener('click', () => { paused = !paused; sync(); });
+    document.addEventListener('visibilitychange', sync);
+    reducedMotion.addEventListener('change', () => { paused = reducedMotion.matches; sync(); });
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(root.querySelector('.reel-window'));
+    return {select, draw};
+  }
+
+
   function initConsistency() {
     const root = document.querySelector('.epi-reel');
     const rail = root.querySelector('.reel-window');
     const buttons = [...root.querySelectorAll('[data-epi]')];
+    const player = createEpiPlayer(root);
     let baseline = buttons.findIndex(b => b.classList.contains('active'));
 
     function updateColumn(item, column, key, label, score) {
@@ -434,7 +692,7 @@
         figure.innerHTML = `
           <figcaption></figcaption>
           <div class="epi-frame"><div class="epi-center">
-            <img data-kind="view" alt="Center view with two scanlines">
+            <img data-kind="view" alt="Camera view with orange and blue scanlines">
             <i class="epi-line epi-orange"></i><i class="epi-line epi-blue"></i>
           </div></div>
           <div class="epi-trace epi-orange"><img data-kind="orange" alt="Orange line across 47 views"></div>
@@ -448,8 +706,10 @@
     const reel = createSceneReel(root, () => 1, index => {
       byId('epi-scene').textContent = items[index].name;
       byId('epi-caption').textContent = items[index].hint;
+      player.select(items[index]);
     });
-    reel.layout(items);
+    const scene = new URLSearchParams(location.search).get('epi');
+    reel.layout(items, Math.max(0, items.findIndex(item => item.id === scene)));
     buttons.forEach((button, i) => button.addEventListener('click', () => {
       baseline = i;
       buttons.forEach((b, j) => {
@@ -457,6 +717,7 @@
         b.setAttribute('aria-pressed', j === i);
       });
       items.filter(item => item.nearby).forEach(load);
+      player.draw();
     }));
   }
 
@@ -584,29 +845,67 @@
   }
 
   // Fig. 4(a,b), digitized from the vector paths at 5 dB bin centers.
-  // HQ ranges are separate, from the supplementary 50-scene regional table.
   const patchStudy = {
     GSFixer: {
       gain: [12.68, 6.82, 3.89, 3.14, 2.37, 1.05, -0.59, -2.63, -5.15, -7.94],
       rate: [3.77, 11.15, 21.8, 25.98, 31.92, 43.36, 54.17, 65.02, 79.8, 93.50],
-      hq: ['+1.57–2.48 dB', '29.61–35.35%'],
     },
     GeoQuery: {
       gain: [7.57, 5.63, 3.54, 2.67, 1.97, 0.95, -0.34, -1.77, -3.71, -6.33],
       rate: [2.87, 7.98, 15.43, 22, 31.70, 44.37, 55.35, 65.41, 77.98, 92.32],
-      hq: ['+0.99–2.29 dB', '29.61–40.41%'],
     },
     ArtifactWorld: {
       gain: [13.17, 7.78, 4.93, 3.77, 2.50, 0.82, -0.98, -2.82, -5.31, -8.14],
       rate: [1.37, 4.16, 9.06, 15.89, 29.42, 44.9, 57.13, 67.98, 83.88, 96.84],
-      hq: ['+1.58–2.50 dB', '29.31–36.03%'],
     },
     GenFusion: {
       gain: [10.46, 5.12, 2.47, 1.29, -0.01, -1.98, -4.48, -7.50, -10.93, -14.38],
       rate: [3.95, 13.09, 26.57, 37.04, 50.98, 67.98, 81.31, 90.39, 96.14, 98.98],
-      hq: ['+0.11–0.38 dB', '43.56–46.22%'],
     },
   };
+
+  // Supplementary Table hq_lq_degradation_all. The 50-scene evaluation is
+  // distinct from the PSNR bins above. Each pair is [HQ DR (%), HQ gain (dB)].
+  const hqResults = [
+    // Stable order across settings, sorted by 9-view loss rate.
+    { name: 'GenFusion',     3: [43.56, 0.38], 6: [44.91, 0.21], 9: [46.22, 0.11] },
+    { name: 'GeoQuery',      3: [29.61, 2.29], 6: [34.79, 1.62], 9: [40.41, 0.99] },
+    { name: 'ArtifactWorld', 3: [29.31, 2.50], 6: [33.98, 1.74], 9: [36.03, 1.58] },
+    { name: 'Difix3D',       3: [32.01, 1.63], 6: [31.25, 1.63], 9: [31.88, 1.50] },
+    { name: 'GSFixer',       3: [31.01, 2.21], 6: [35.35, 1.57], 9: [29.61, 2.48] },
+    { name: '3DGS-Enhancer', 3: [19.03, 2.45], 6: [21.01, 2.14], 9: [18.41, 2.29] },
+    { name: 'FVD-Enhancer',  3: [11.82, 5.39], 6: [12.84, 4.72], 9: [13.04, 4.97] },
+  ];
+
+  function initHqSummary() {
+    const controls = [...document.querySelectorAll('[data-hq-views]')];
+    const table = byId('hq-results');
+    const rows = hqResults.map(method => {
+      const row = table.insertRow();
+      row.classList.toggle('hq-ours', method.name === 'FVD-Enhancer');
+      row.innerHTML = `
+        <th scope="row">${method.name}</th>
+        <td><div class="hq-loss"><span class="hq-track" aria-hidden="true"></span><strong></strong></div></td>
+        <td></td>`;
+      return row;
+    });
+    function showViews(button) {
+      const views = button.dataset.hqViews;
+      for (const control of controls) {
+        control.classList.toggle('active', control === button);
+        control.setAttribute('aria-pressed', control === button);
+      }
+      rows.forEach((row, i) => {
+        const [rate, gain] = hqResults[i][views];
+        row.style.setProperty('--fraction', rate / 50);
+        row.querySelector('strong').textContent = rate.toFixed(2) + '%';
+        row.cells[2].textContent = '+' + gain.toFixed(2) + ' dB';
+      });
+      byId('hq-setting').textContent = 'High-quality patches on DL3DV-140, ' + views + ' input views';
+    }
+    controls.forEach(button => button.addEventListener('click', () => showViews(button)));
+    showViews(controls.find(button => button.classList.contains('active')));
+  }
 
   function initPatchStudy() {
     const panel = document.querySelector('.patch-study');
@@ -681,9 +980,6 @@
         b.classList.toggle('active', b === button);
         b.setAttribute('aria-pressed', b === button);
       }
-      byId('hq-method').textContent = name;
-      byId('hq-gain').textContent = data.hq[0];
-      byId('hq-rate').textContent = data.hq[1];
       highlights = plots.map((svg, i) => draw(svg, i === 1));
       show(slider.valueAsNumber);
       schedule(3500);
@@ -980,8 +1276,66 @@
     { slug: 're10k_staircase', label: 'RealEstate10K · Staircase (Zero-Shot)' },
   ];
 
+  function initMaskVideos() {
+    const video = byId('mask-video');
+    const clips = [...document.querySelectorAll('[data-mask-clip]')];
+    const player = mediaControls(video, byId('mask-vid-btn'), video.parentElement);
+    const canvas = byId('mask-compact');
+    const compact = matchMedia('(max-width: 720px)');
+    let current = -1;
+
+    // Play the scenes in sequence until the viewer picks one to inspect.
+    function select(index, loop = true) {
+      video.loop = loop || reducedMotion.matches;
+      const next = (index + clips.length) % clips.length;
+      if (next === current) return;
+      current = next;
+      clips.forEach((button, i) => {
+        button.classList.toggle('active', i === current);
+        button.setAttribute('aria-pressed', i === current);
+      });
+      const button = clips[current];
+      video.setAttribute('aria-label', button.textContent + ' · 3DGS input, predicted and ground-truth error maps');
+      video.dataset.src = 'assets/videos/mask_trajectory_' + button.dataset.maskClip + '_v3.mp4?v=2';
+      video.removeAttribute('src');
+      video.load();
+      player.sync();
+    }
+
+    // Repack the five 384 × 216 panels from the same decoded frame on phones.
+    const labels = ['Input 3DGS', '3DGS-Enhancer', 'ArtifactWorld', 'FVD-Enhancer', 'GT error map'];
+    function paint() {
+      if (!compact.matches || video.readyState < 2) return;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f6f7f0';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 28px system-ui';
+      labels.forEach((name, i) => {
+        const slot = i === 0 ? 0 : i + 1;
+        const x = 8 + (slot % 2) * 392, y = 8 + Math.floor(slot / 2) * 268;
+        ctx.fillStyle = i === 3 ? '#305c44' : '#e7ece0';
+        ctx.fillRect(x, y, 384, 44);
+        ctx.fillStyle = i === 3 ? 'white' : '#222c24';
+        ctx.fillText(name, x + 192, y + 32);
+        ctx.drawImage(video, 10 + 390 * i, 46, 384, 216, x, y + 44, 384, 216);
+      });
+      ctx.fillText('Error', 592, 102);
+      ctx.drawImage(video, 812, 273, 340, 8, 422, 128, 340, 22);
+      ctx.font = '26px system-ui';
+      ctx.fillText('0 · Low', 470, 192);
+      ctx.fillText('High · 1', 712, 192);
+    }
+    onFrames(video, paint);
+    compact.addEventListener('change', paint);
+    clips.forEach((button, i) => button.addEventListener('click', () => select(i)));
+    bindVideoGestures(video, player, delta => select(current + delta));
+    video.addEventListener('ended', () => select(current + 1, false));
+    select(0, false);
+  }
+
   function initMaskInspector() {
-    mediaControls(byId('mask-video'), byId('mask-vid-btn'));
+    initMaskVideos();
     const track = byId('mask-track');
     const viewBtns = [...document.querySelectorAll('[data-mask-view]')];
     const opSlider = byId('mask-opacity-slider');
@@ -1242,10 +1596,11 @@
   }
 
   initNavigation();
-  mediaControls(byId('teaser-video'), byId('teaser-toggle'));
+  initTeaser();
   initSplitExplorer();
   initQualityDemo();
   initPatchStudy();
+  initHqSummary();
   initStory();
   initGridGallery();
   initConsistency();
