@@ -22,20 +22,30 @@
     return true;
   }
 
-  // Track both navigation levels in one scroll pass. Subsections without a
-  // header link inherit their parent's highlight in the horizontal menu.
+  // Start an explicitly requested demo while navigating. For a normal scroll,
+  // fetch its preview on approach but skip video for sections we pass through.
+  function prepareDemo(id, area, preview, warm) {
+    byId('page-outline').querySelector('a[href="#' + id + '"]').addEventListener('click', warm);
+    if (location.hash === '#' + id) warm();
+    let nearby = false;
+    function settled() {
+      if (nearby && !deferDuringScroll(settled)) warm();
+    }
+    new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      if (!nearby) return;
+      preview();
+      settled();
+    }, {rootMargin: navigator.connection?.saveData ? '0px' : '0px 0px 380px'}).observe(area);
+  }
+
   function initNavigation() {
-    const nav = document.querySelector('.site-header nav');
     const outline = byId('page-outline');
     const toggle = document.querySelector('.outline-toggle');
-    const small = matchMedia('(max-width: 959px), (max-width: 1279px) and (hover: none)');
-    const entries = [...outline.querySelectorAll('a')].map(link => {
-      const section = byId(link.hash.slice(1));
-      const parent = section.closest('.content-section');
-      const header = nav.querySelector('a[href="' + link.hash + '"]') ||
-        (parent && nav.querySelector('a[href="#' + parent.id + '"]'));
-      return {link, section, header};
-    });
+    const desktop = matchMedia('(min-width: 960px) and (hover: hover) and (pointer: fine)');
+    const entries = [...outline.querySelectorAll('a')].map(link => ({
+      link, section: byId(link.hash.slice(1))
+    }));
     let current, queued = false;
 
     function setOpen(open) {
@@ -60,7 +70,7 @@
       setOpen(false);
       toggle.focus({preventScroll: true});
     });
-    small.addEventListener('change', () => setOpen(false));
+    desktop.addEventListener('change', () => setOpen(false));
 
     function revealCurrent() {
       if (!current || outline.scrollHeight <= outline.clientHeight) return;
@@ -71,57 +81,45 @@
       }
     }
 
-    function updateEdges() {
-      nav.classList.toggle('has-prev', nav.scrollLeft > 1);
-      nav.classList.toggle('has-next', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
-    }
-
     function update() {
       queued = false;
       const atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
-      const threshold = Math.max(100, Math.min(185, innerHeight * .25));
+      const threshold = Math.max(80, Math.min(150, innerHeight * .2));
       let index = entries.length - 1;
       while (index > 0 && !atEnd && entries[index].section.getBoundingClientRect().top > threshold) index--;
       if (entries[index] === current) return;
       current?.link.removeAttribute('aria-current');
-      current?.header?.removeAttribute('aria-current');
       current = entries[index];
       current.link.setAttribute('aria-current', 'location');
-      current.header?.setAttribute('aria-current', 'location');
       revealCurrent();
-      if (nav.scrollWidth <= nav.clientWidth || (!current.header && index > 0)) return;
-      const link = (current.header || nav.firstElementChild).getBoundingClientRect();
-      const bounds = nav.getBoundingClientRect();
-      if (link.left < bounds.left + 18 || link.right > bounds.right - 18) {
-        nav.scrollBy({left: link.left - bounds.left - (nav.clientWidth - link.width) / 2,
-          behavior: reducedMotion.matches ? 'instant' : 'smooth'});
-      }
     }
     function queueUpdate() {
       if (!queued) requestAnimationFrame(update);
       queued = true;
     }
     window.addEventListener('scroll', queueUpdate, {passive: true});
-    nav.addEventListener('scroll', updateEdges, {passive: true});
     window.addEventListener('resize', () => {
-      updateEdges();
-      current?.link.removeAttribute('aria-current');
-      current?.header?.removeAttribute('aria-current');
-      current = null;
       queueUpdate();
+      revealCurrent();
     });
-    updateEdges();
     update();
   }
 
-  function mediaControls(video, button, area = video) {
+  function mediaControls(video, button, area = video, preview) {
     let paused = reducedMotion.matches;
     let visible = false;
+    function warm() {
+      if (document.hidden || !video.dataset.src || video.hasAttribute('src')) return;
+      preview?.();
+      const network = navigator.connection;
+      const light = preview && (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType));
+      video.preload = 'auto';
+      video.src = light ? video.dataset.src.replace('assets/', 'assets/mobile/') : videoPath(video.dataset.src);
+    }
     function sync() {
       if (visible && !document.hidden && video.dataset.src && !video.hasAttribute('src')) {
         if (deferDuringScroll(sync)) return;
-        video.preload = 'auto';
-        video.src = videoPath(video.dataset.src);
+        warm();
       }
       if (button) button.textContent = paused ? 'Play' : 'Pause';
       else video.setAttribute('aria-label', (paused ? 'Play' : 'Pause') + ' ' + (video.dataset.label || 'method comparison video'));
@@ -137,7 +135,7 @@
       visible = entry.isIntersecting;
       sync();
     }).observe(area);
-    return { toggle, sync };
+    return { toggle, sync, warm };
   }
 
   // Each pair of renders lives in one stream. Paint on decoded frames, not on a timer.
@@ -1338,26 +1336,13 @@
 
     // Fetch one small first frame and prime the decoder. Playback itself
     // remains controlled by visibility, the pause button and reduced motion.
-    function warm() {
-      if (document.hidden || video.hasAttribute('src')) return;
-      preview.onload = () => paint();
-      preview.src = 'assets/videos/glass-stages.webp';
-      const network = navigator.connection;
-      const light = compactScreen.matches || network?.saveData ||
-        ['slow-2g', '2g', '3g'].includes(network?.effectiveType);
-      video.preload = 'auto';
-      video.src = light ? video.dataset.src.replace('assets/', 'assets/mobile/') : video.dataset.src;
+    preview.onload = () => paint();
+    function warmPreview() {
+      if (!preview.src) preview.src = 'assets/videos/glass-stages.webp';
     }
-
     onFrames(video, paint);
-    document.querySelectorAll('nav a[href="#method"]').forEach(link => link.addEventListener('click', warm));
-    const approach = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      warm();
-      approach.disconnect();
-    }, {rootMargin: navigator.connection?.saveData ? '0px' : '460px 0px'});
-    approach.observe(stages);
-    const player = mediaControls(video, byId('story-toggle'), stages);
+    const player = mediaControls(video, byId('story-toggle'), stages, warmPreview);
+    prepareDemo('method', stages, warmPreview, player.warm);
     input.addEventListener('click', () => {
       original = !original;
       input.textContent = original ? 'Show stages' : 'Show input';
@@ -1416,7 +1401,7 @@
 
   // Sample all eight methods from a single decoded frame. Captions stay
   // legible on phones and the video remains the one gesture / keyboard target.
-  function initGridTiles(video) {
+  function initGridTiles(video, preview) {
     const grid = document.querySelector('.grid-tiles');
     const methods = ['Initial 3DGS', 'Difix3D', 'GeoQuery', 'GenFusion',
       'GSFixer', 'ArtifactWorld', 'FVD-Enhancer (Ours)', 'Ground truth'];
@@ -1432,11 +1417,18 @@
     });
 
     function paint() {
-      if (!compactScreen.matches || video.readyState < 2 || !video.videoWidth) return;
+      // Both layouts can show the same small first frame until the video decodes.
+      const ready = video.readyState >= 2 && video.videoWidth > 0;
+      if (!ready && !preview.naturalWidth) return;
+      if (preview.hidden !== ready) preview.hidden = ready;
+      if (!compactScreen.matches) return;
+      const source = ready ? video : preview;
+      const width = ready ? video.videoWidth : preview.naturalWidth;
+      const height = ready ? video.videoHeight : preview.naturalHeight;
       // Layout of the packed source: 8 px padding, 36 px labels, 6 px gaps.
-      const wide = video.videoWidth / video.videoHeight > 3;
+      const wide = width / height > 3;
       const w = wide ? 512 : 504, h = wide ? 288 : 336;
-      const sx = video.videoWidth / (4 * w + 34), sy = video.videoHeight / (2 * h + 94);
+      const sx = width / (4 * w + 34), sy = height / (2 * h + 94);
       for (const {slot, ctx} of tiles) {
         const x = 8 + (slot % 4) * (w + 6), y = 44 + Math.floor(slot / 4) * (h + 42);
         // Trim two pixels of padding from the highlighted tile's outline.
@@ -1445,13 +1437,15 @@
           ctx.canvas.width = dw;
           ctx.canvas.height = dh;
         }
-        ctx.drawImage(video, (x + 2) * sx, (y + 2) * sy,
+        ctx.drawImage(source, (x + 2) * sx, (y + 2) * sy,
           (w - 4) * sx, (h - 4) * sy, 0, 0, dw, dh);
       }
     }
     onFrames(video, paint);
     compactScreen.addEventListener('change', paint);
+    preview.addEventListener('load', paint);
     video.addEventListener('emptied', () => {
+      if (preview.naturalWidth) return paint();
       for (const {ctx} of tiles) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     });
   }
@@ -1465,18 +1459,33 @@
     if (!video || !pillsWrap) return;
 
     let currentTab = tabBtns[0].dataset.gridTab;
-    let currentItem = GRID_CATALOG[currentTab][0];
+    let currentItem;
     let scrubbing = false;
+    const wrap = video.parentElement;
+    const preview = wrap.querySelector('.grid-preview');
 
-    initGridTiles(video);
-    const player = mediaControls(video);
+    initGridTiles(video, preview);
+    const player = mediaControls(video, null, wrap, warmPreview);
+
+    function warmPreview() {
+      if (!preview.hasAttribute('src')) preview.src = 'assets/videos/grid-previews/' + currentItem.id + '.webp';
+    }
     function loadGrid(item) {
+      if (currentItem === item) return;
+      const switching = !!currentItem;
       currentItem = item;
-      video.parentElement.style.setProperty('--tile-ratio', item.id.includes('_m360_') ? '3 / 2' : '16 / 9');
+      const bonsai = item.id.includes('_m360_');
+      wrap.style.setProperty('--tile-ratio', bonsai ? '3 / 2' : '16 / 9');
+      wrap.style.setProperty('--grid-ratio', bonsai ? '2050 / 766' : '2082 / 670');
       caption.innerHTML = item.caption;
-      video.dataset.src = 'assets/videos/' + item.id + '.mp4?v=3';
-      video.removeAttribute('src');
-      video.load();
+      video.dataset.src = 'assets/videos/' + item.id + '.mp4?v=4';
+      if (switching) {
+        preview.hidden = true;
+        preview.removeAttribute('src');
+        video.removeAttribute('src');
+        video.load();
+        player.warm();
+      }
       scrub.value = '0';
       player.sync();
       pillsWrap.querySelectorAll('.scene-pill').forEach(p => {
@@ -1490,8 +1499,7 @@
       GRID_CATALOG[currentTab].forEach(item => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `scene-pill ${item.id === currentItem.id ? 'active' : ''}`;
-        b.setAttribute('aria-pressed', item.id === currentItem.id);
+        b.className = 'scene-pill';
         b.dataset.gridId = item.id;
         b.title = item.label;
         b.setAttribute('aria-label', item.label);
@@ -1507,15 +1515,15 @@
 
     tabBtns.forEach(btn => {
       btn.addEventListener('click', () => {
+        if (currentTab === btn.dataset.gridTab) return;
         currentTab = btn.dataset.gridTab;
         tabBtns.forEach(b => {
           const active = b === btn;
           b.classList.toggle('active', active);
           b.setAttribute('aria-pressed', active);
         });
-        currentItem = GRID_CATALOG[currentTab][0];
         renderPills();
-        loadGrid(currentItem);
+        loadGrid(GRID_CATALOG[currentTab][0]);
       });
     });
 
@@ -1536,7 +1544,9 @@
     });
 
     renderPills();
-    loadGrid(currentItem);
+    loadGrid(GRID_CATALOG[currentTab][0]);
+
+    prepareDemo('comparisons', wrap, warmPreview, player.warm);
   }
 
   // =========================================================================

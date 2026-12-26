@@ -16,38 +16,19 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-outline-42">
+  <link rel="stylesheet" href="styles.css?v=fvd-grid-43">
   <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-outline-35"></script>
+  <script defer src="app.js?v=fvd-grid-43"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <button type="button" class="outline-toggle" aria-label="Contents" aria-controls="page-outline" aria-expanded="false">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
-          <path d="M4 6h.25M4 12h.25M4 18h.25M9 6h11M9 12h11M9 18h11"/>
-        </svg>
-      </button>
-      <a class="brand" href="#top" aria-label="FVD-Enhancer, back to top">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span>FVD-Enhancer</span>
-      </a>
-      <nav aria-label="Project sections">
-        <a href="#explorer">Demos</a>
-        <a href="#insights">Insights</a>
-        <a href="#method">Method</a>
-        <a href="#comparisons">Comparisons</a>
-        <a href="#consistency">Consistency</a>
-        <a href="#mask-demo">Error Mask</a>
-        <a href="#efficiency">Speed &amp; Quality</a>
-        <a href="#geometry">3D Geometry</a>
-      </nav>
-    </div>
-  </header>
-
+  <button type="button" class="outline-toggle" aria-label="Contents" aria-controls="page-outline" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
+      <path d="M4 6h.25M4 12h.25M4 18h.25M9 6h11M9 12h11M9 18h11"/>
+    </svg>
+  </button>
   <nav id="page-outline" aria-label="Contents">
     <h2>Contents</h2>
     <ol>
@@ -337,6 +318,7 @@
         <div class="grid-video-wrap">
           <div class="grid-tiles" role="group" aria-label="Synchronized methods"></div>
           <video id="grid-video" tabindex="0" role="button" aria-keyshortcuts="Space Enter" muted loop playsinline preload="none"></video>
+          <img class="grid-preview" alt="" hidden fetchpriority="high">
         </div>
         <figcaption class="grid-video-footer">
           <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views (QE)</b> &mdash; Sharper, temporally consistent novel views.</div>
