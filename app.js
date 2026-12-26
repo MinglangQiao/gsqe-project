@@ -546,8 +546,11 @@
     function indicate(i) {
       position = i;
       slider.value = i;
-      slider.setAttribute('aria-valuetext', 'View ' + (i + 1) + ' of ' + views);
-      count.textContent = 'View ' + String(i + 1).padStart(2, '0') + ' / ' + views;
+      const number = String(i + 1).padStart(2, '0');
+      const seconds = (i / fps).toFixed(2);
+      slider.setAttribute('aria-valuetext', 'Frame ' + (i + 1) + ' of ' + views + ', ' + seconds + ' seconds');
+      count.textContent = 'Frame ' + number + ' / ' + views + ' · ' + seconds + ' s';
+      for (const label of active.axisLabels) label.textContent = number + '/' + views;
       active.node.style.setProperty('--epi-progress', ((i + 1) / views * 100) + '%');
       for (const trace of active.traces) trace.render(i + 1);
     }
@@ -791,12 +794,23 @@
           </div></div>
           <div class="epi-trace epi-orange"><canvas data-kind="orange" role="img" aria-label="Orange scanline accumulated across views"></canvas></div>
           <div class="epi-trace epi-blue"><canvas data-kind="blue" role="img" aria-label="Blue scanline accumulated across views"></canvas></div>`;
+        // On small screens the third figure starts a second row of methods.
+        if (i === 0 || i === 2) {
+          for (const trace of figure.querySelectorAll('.epi-trace')) {
+            const axis = document.createElement('span');
+            axis.className = 'epi-time-axis';
+            axis.setAttribute('aria-hidden', 'true');
+            axis.innerHTML = '<i>t</i><span></span><b></b>';
+            trace.append(axis);
+          }
+        }
         node.append(figure);
       }
       rail.append(node);
       nearby.observe(node);
       const traces = [...node.querySelectorAll('.epi-trace canvas')].map(createEpiTrace);
-      return { node, name, id, hint, scores, traces };
+      const axisLabels = node.querySelectorAll('.epi-time-axis span');
+      return { node, name, id, hint, scores, traces, axisLabels };
     });
     const reel = createSceneReel(root, () => 1, index => {
       byId('epi-scene').textContent = items[index].name;
