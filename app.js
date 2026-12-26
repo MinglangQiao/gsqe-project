@@ -42,7 +42,7 @@
   function initNavigation() {
     const outline = byId('page-outline');
     const toggle = document.querySelector('.outline-toggle');
-    const desktop = matchMedia('(min-width: 960px) and (hover: hover) and (pointer: fine)');
+    const desktop = matchMedia('(min-width: 960px)');
     const entries = [...outline.querySelectorAll('a')].map(link => ({
       link, section: byId(link.hash.slice(1))
     }));
@@ -276,7 +276,7 @@
       drag = null; rail.classList.remove('dragging'); go(i);
     });
     rail.addEventListener('lostpointercapture', () => { drag = null; rail.classList.remove('dragging'); });
-    return { layout, get index() { return index; } };
+    return { layout, go, get index() { return index; } };
   }
 
   // The thumbnail picker and the reel share frame-accurate comparison
@@ -589,8 +589,8 @@
   }
 
   // A single 3 × 2 clip holds the six QF renders at identical camera poses.
-  // Play the 47 forward views, hold the finished EPIs, then start a fresh pass.
-  function createEpiPlayer(root, load) {
+  // Hold the completed EPIs after view 47, then advance the scene carousel.
+  function createEpiPlayer(root, load, items, reel) {
     const fps = 12, views = epiViews;
     const slider = byId('epi-seek'), button = byId('epi-play');
     const count = byId('epi-position');
@@ -620,10 +620,12 @@
     function holdLastView() {
       if (paused || scrubPointer !== null || !visible || document.hidden || holdTimer) return;
       stop();
+      const nextIndex = (reel.index + 1) % items.length;
+      // Prepare the next preview and traces during the hold, without starting its video.
+      if (!navigator.connection?.saveData) load(items[nextIndex]);
       holdTimer = setTimeout(() => {
         holdTimer = 0;
-        requested = 0;
-        seek();
+        reel.go(nextIndex);
       }, 1400);
     }
 
@@ -759,7 +761,7 @@
     });
     video.addEventListener('playing', next);
     // A busy decoder can miss the final frame callback. Always finish the
-    // 47th row and hold it before explicitly seeking to the first frame.
+    // 47th row and hold it before changing scenes.
     video.addEventListener('ended', () => draw());
     video.addEventListener('error', () => {
       stop();
@@ -810,7 +812,6 @@
     const root = document.querySelector('.epi-reel');
     const rail = root.querySelector('.reel-window');
     const buttons = [...root.querySelectorAll('[data-epi]')];
-    const player = createEpiPlayer(root, load);
     let baseline = buttons.findIndex(b => b.classList.contains('active'));
 
     function updateColumn(item, column, key, label, score) {
@@ -894,6 +895,7 @@
       byId('epi-caption').textContent = items[index].hint;
       player.select(items[index]);
     });
+    const player = createEpiPlayer(root, load, items, reel);
     const scene = new URLSearchParams(location.search).get('epi');
     reel.layout(items, Math.max(0, items.findIndex(item => item.id === scene)));
     buttons.forEach((button, i) => button.addEventListener('click', () => {
@@ -1230,19 +1232,30 @@
     const fps = 10;
     let scene, frames, trackFrame;
 
-    // Both encodes share the original 1944 × 1264 layout. Only the images
-    // are scaled. The labels and plot still use measurements from lossless RGB.
+    // Buffer the selected clip early, but keep playback, manual pause and
+    // reduced motion under the same visibility controller as other demos.
+    const connection = navigator.connection;
+    function warm() {
+      if (document.hidden || video.hasAttribute('src')) return;
+      const light = connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+      video.preload = 'auto';
+      video.src = light ? video.dataset.src.replace('assets/', 'assets/mobile/') : videoPath(video.dataset.src);
+      player.sync();
+    }
+
+    // The packed frames use the original 1944 × 1264 coordinates. Round the
+    // canvas size independently of the source crop for each rendition.
     function drawViews(row) {
-      const scale = video.videoWidth / 1944;
+      const sx = video.videoWidth / 1944, sy = video.videoHeight / 1264;
+      const w = Math.round(960 * sx), h = Math.round(512 * sy);
       views.forEach(({ ctx, value }, j) => {
         const x = (j % 2) * 984;
         const y = 64 + Math.floor(j / 2) * 592;
-        const w = 960 * scale, h = 512 * scale;
-        if (ctx.canvas.width !== w) {
+        if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
           ctx.canvas.width = w;
           ctx.canvas.height = h;
         }
-        ctx.drawImage(video, x * scale, y * scale, w, h, 0, 0, w, h);
+        ctx.drawImage(video, x * sx, y * sy, 960 * sx, 512 * sy, 0, 0, w, h);
         value.textContent = j
           ? row[j * 2 - 1].toFixed(2) + ' ± ' + row[j * 2].toFixed(2)
           : 'Frame ' + String(row[0]).padStart(3, '0');
@@ -1262,7 +1275,10 @@
     }
 
     function select(i) {
-      scene = (i + buttons.length) % buttons.length;
+      const next = (i + buttons.length) % buttons.length;
+      if (next === scene) return;
+      const switching = scene !== undefined;
+      scene = next;
       const id = buttons[scene].dataset.qualityScene;
       buttons.forEach((btn, j) => {
         btn.classList.toggle('active', j === scene);
@@ -1277,19 +1293,27 @@
       byId('quality-position').textContent = 'Frame ' + frames[0][0];
       area.classList.remove('is-paused');
       video.dataset.label = buttons[scene].textContent + ' patch quality video';
-      video.dataset.src = 'assets/videos/quality/' + id + '.mp4?v=2';
-      video.removeAttribute('src');
-      video.load();
-      player.sync();
+      video.dataset.src = 'assets/videos/quality/web/' + id + '.mp4';
+      if (switching) {
+        video.removeAttribute('src');
+        warm();
+      }
     }
 
     onFrames(video, paint);
     video.addEventListener('loadeddata', () => {
-      const s = video.videoWidth / 1944;
-      scale.drawImage(video, 342 * s, 1194 * s, 1549 * s, 18 * s, 0, 0, 1549, 20);
+      const sx = video.videoWidth / 1944, sy = video.videoHeight / 1264;
+      scale.drawImage(video, 342 * sx, 1194 * sy, 1549 * sx, 18 * sy, 0, 0, 1549, 20);
+    });
+    video.addEventListener('error', () => {
+      // Fall back once to the original clip if a web rendition is unavailable.
+      if (!video.dataset.src.includes('/quality/web/')) return;
+      video.dataset.src = video.dataset.src.replace('/quality/web/', '/quality/') + '?v=2';
+      video.removeAttribute('src');
+      warm();
     });
     video.addEventListener('ended', () => select(scene + 1));
-    video.addEventListener('playing', () => area.classList.remove('is-paused'));
+    video.addEventListener('play', () => area.classList.remove('is-paused'));
     video.addEventListener('pause', () => area.classList.toggle('is-paused', video.paused && !video.ended));
     video.addEventListener('loadeddata', () => area.classList.toggle('is-paused', video.paused));
     buttons.forEach((btn, i) => btn.addEventListener('click', () => select(i)));
@@ -1300,6 +1324,27 @@
       video.currentTime = (seek.valueAsNumber + 0.1) / fps;
     });
     select(0);
+
+    // A direct jump can buffer immediately. On ordinary scroll, allow a
+    // short pass-through window so jumping to later sections stays cheap.
+    const targets = 'a[href="#observations"], a[href="#insights"]';
+    document.querySelectorAll(targets).forEach(link => link.addEventListener('click', warm));
+    if (['#observations', '#insights'].includes(location.hash)) warm();
+    let pending;
+    const approach = new IntersectionObserver(([entry]) => {
+      clearTimeout(pending);
+      if (!entry.isIntersecting || video.hasAttribute('src')) return;
+      if (connection?.saveData) return warm();
+      pending = setTimeout(() => {
+        const distance = Math.abs(area.getBoundingClientRect().top - entry.boundingClientRect.top);
+        if (distance < innerHeight / 2) warm();
+      }, 150);
+    }, {rootMargin: connection?.saveData ? '0px' : '960px 0px'});
+    approach.observe(area);
+    video.addEventListener('loadstart', () => {
+      clearTimeout(pending);
+      approach.disconnect();
+    }, {once: true});
   }
 
 
@@ -1567,27 +1612,53 @@
     const canvas = byId('mask-compact');
     const compact = matchMedia('(max-width: 720px)');
     let current = -1;
+    const saveData = navigator.connection?.saveData;
+    const previews = clips.map((_, i) => {
+      const frame = new Image();
+      frame.onload = () => { if (current === i && video.readyState < 2) paint(); };
+      return frame;
+    });
+
+    function preview(i) {
+      const frame = previews[i];
+      if (!frame.src) frame.src = 'assets/videos/mask-previews/' + clips[i].dataset.maskClip + '.webp';
+      return frame;
+    }
+
+    // Prime only the selected stream. The visibility controller still owns playback.
+    function loadClip() {
+      video.poster = preview(current).src;
+      video.preload = 'auto';
+      video.src = videoPath(video.dataset.src);
+      video.load();
+      paint();
+    }
+    function warm() {
+      if (!document.hidden && !video.hasAttribute('src')) loadClip();
+    }
 
     // Play the scenes in sequence until the viewer picks one to inspect.
     function select(index, loop = true) {
       video.loop = loop || reducedMotion.matches;
       const next = (index + clips.length) % clips.length;
       if (next === current) return;
+      const initial = current < 0;
       current = next;
       clips.forEach((button, i) => button.setAttribute('aria-pressed', i === current));
       const button = clips[current];
       byId('mask-clip-name').textContent = button.title;
       video.setAttribute('aria-label', button.title + ' · 3DGS input, predicted and ground-truth error maps');
       video.dataset.src = 'assets/videos/mask_trajectory_' + button.dataset.maskClip + '_v3.mp4?v=2';
-      video.removeAttribute('src');
-      video.load();
+      if (!initial) loadClip();
       player.sync();
     }
 
     // Repack the five 384 × 216 panels from the same decoded frame on phones.
     const labels = ['Input 3DGS', '3DGS-Enhancer', 'ArtifactWorld', 'FVD-Enhancer', 'GT error map'];
     function paint() {
-      if (!compact.matches || video.readyState < 2) return;
+      if (!compact.matches) return;
+      const source = video.readyState >= 2 ? video : previews[current];
+      if (source !== video && !source?.naturalWidth) return;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#f6f7f0';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1600,10 +1671,10 @@
         ctx.fillRect(x, y, 384, 44);
         ctx.fillStyle = i === 3 ? 'white' : '#222c24';
         ctx.fillText(name, x + 192, y + 32);
-        ctx.drawImage(video, 10 + 390 * i, 46, 384, 216, x, y + 44, 384, 216);
+        ctx.drawImage(source, 10 + 390 * i, 46, 384, 216, x, y + 44, 384, 216);
       });
       ctx.fillText('Error', 592, 102);
-      ctx.drawImage(video, 812, 273, 340, 8, 422, 128, 340, 22);
+      ctx.drawImage(source, 812, 273, 340, 8, 422, 128, 340, 22);
       ctx.font = '26px system-ui';
       ctx.fillText('0 · Low', 470, 192);
       ctx.fillText('High · 1', 712, 192);
@@ -1614,6 +1685,26 @@
     bindVideoGestures(video, player, delta => select(current + delta));
     video.addEventListener('ended', () => select(current + 1, false));
     select(0, false);
+
+    // Prepare the stills for instant scene changes, without fetching four MP4s.
+    if (!saveData) video.addEventListener('playing', () => {
+      clips.forEach((_, i) => preview(i));
+    }, {once: true});
+
+    document.querySelectorAll('nav a[href="#mask-demo"]').forEach(link => link.addEventListener('click', warm));
+    if (location.hash === '#mask-demo') warm();
+    let nearby = false;
+    function onApproach() {
+      if (nearby && !video.hasAttribute('src') && !deferDuringScroll(onApproach)) warm();
+    }
+    const approach = new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      if (!nearby || video.hasAttribute('src')) return;
+      video.poster = preview(current).src;
+      onApproach();
+    }, {rootMargin: saveData ? '0px' : '420px 0px'});
+    approach.observe(video.parentElement);
+    video.addEventListener('loadstart', () => approach.disconnect(), {once: true});
   }
 
   function initMaskInspector() {
