@@ -144,7 +144,7 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 .site-header nav a[href="#bibtex"]:hover { border-color: var(--forest-deep); background: var(--forest-deep); color: #fff; }
 
 /* Page outline. Leave the paper and its figures at full width whenever
-   the margin has enough room. Keep a numbered index on compact laptops. */
+   the margin has enough room. Collapse to small position markers on compact laptops. */
 .outline-toggle { display: none; }
 #page-outline {
   --outline-top: clamp(84px, 13vh, 132px);
@@ -176,14 +176,10 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   text-decoration: none; white-space: nowrap;
   border-left: 2px solid transparent; margin-left: -1px;
 }
-#page-outline span {
-  width: 16px; flex: none; text-align: center; font-size: 11px;
-  font-variant-numeric: tabular-nums; color: var(--sage);
-}
-#page-outline a[href="#top"] span { font-size: 15px; }
+#page-outline a[href="#top"] span { font-size: 15px; color: var(--sage); }
 #page-outline ol ol a {
   font-size: 12px; font-weight: 440; min-height: clamp(26px, 3.5vh, 31px);
-  padding-left: 37px; gap: 7px;
+  padding-left: 18px; gap: 7px;
 }
 #page-outline ol ol a::before { content: ''; width: 9px; height: 1px; background: var(--line-strong); }
 #page-outline a:hover, #page-outline a:focus-visible { color: var(--forest-deep); background: var(--surface); }
@@ -207,11 +203,17 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 }
 @media (min-width: 960px) and (max-width: 1279px) and (hover: hover) {
   #page-outline { left: 5px; padding: 12px 0; }
-  #page-outline:not(:hover, :has(:focus-visible)) { width: 34px; overflow-x: hidden; scrollbar-width: none; }
   #page-outline h2 { display: none; }
-  #page-outline a { padding-left: 7px; gap: 12px; }
-  #page-outline ol ol a { padding-left: 10px; gap: 16px; }
-  #page-outline ol ol a::before { flex: none; }
+  #page-outline:not(:hover, :has(:focus-visible)) { width: 34px; scrollbar-width: none; }
+  #page-outline:not(:hover, :has(:focus-visible)) a { font-size: 0; padding-left: 6px; gap: 0; }
+  #page-outline:not(:hover, :has(:focus-visible)) a::before {
+    content: ""; width: 14px; height: 2px; border-radius: 2px; background: var(--line-strong);
+  }
+  #page-outline:not(:hover, :has(:focus-visible)) a[href="#top"]::before { content: none; }
+  #page-outline:not(:hover, :has(:focus-visible)) ol ol a::before { width: 8px; height: 1px; }
+  #page-outline:not(:hover, :has(:focus-visible)) a[aria-current]::before {
+    width: 20px; height: 2px; background: var(--sage);
+  }
   #page-outline:is(:hover, :has(:focus-visible)) {
     background: var(--card); border-radius: 0 var(--radius-md) var(--radius-md) 0;
     box-shadow: 0 4px 22px rgb(25 44 31 / 14%);
