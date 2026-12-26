@@ -53,48 +53,42 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 /* Keep a dedicated column for Contents, with the article centered when space permits. */
 .outline-toggle { display: none; }
 #page-outline {
-  --row: clamp(26px, 3.65vh, 34px);
+  --row: clamp(28px, 3.8vh, 36px);
+  --indent: 16px;
   position: fixed;
   z-index: 15;
   top: 50%;
   transform: translateY(-50%);
-  width: 204px;
   max-height: calc(100dvh - 28px);
-  padding: 10px 0;
+  padding: 4px 0 4px 14px;
   overflow: hidden auto;
   scrollbar-width: none;
-  background: var(--card);
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1px var(--line), 0 8px 32px rgb(22 37 29 / 12%);
 }
 #page-outline h2 {
-  margin-left: 12px;
-  font: 700 13px/var(--row) var(--sans);
+  margin: 0 0 10px calc(var(--indent) + 1px);
+  font: 680 14px/1.4 var(--sans);
   color: var(--ink);
 }
-#page-outline ol { margin: 0; padding: 0; list-style: none; }
+#page-outline ol { padding: 0; list-style: none; }
+#page-outline > ol { border-left: 1px solid var(--line); }
 #page-outline a {
-  --length: 14px;
+  position: relative;
   display: flex; align-items: center; min-height: var(--row);
-  padding-left: 9px;
-  color: var(--muted); font-size: 13px; font-weight: 530;
+  padding-left: var(--indent);
+  color: var(--muted); font-size: 13.5px; font-weight: 460;
   text-decoration: none; white-space: nowrap;
 }
+#page-outline ol ol a { padding-left: calc(var(--indent) + 15px); font-size: 12.5px; }
 #page-outline a::before {
-  content: ''; flex: none;
-  width: var(--length); height: 2px;
-  margin-right: calc(35px - var(--length));
-  background: #9da99e; border-radius: 2px;
-  transition: width .16s, margin-right .16s, background .16s;
+  content: '';
+  position: absolute; left: -2px; top: 12%; bottom: 12%;
+  width: 3px; border-radius: 2px;
+  transition: background .16s;
 }
-#page-outline ol ol a { --length: 8px; font-size: 12px; font-weight: 440; }
-#page-outline ol ol a::before { margin-right: calc(47px - var(--length)); }
-#page-outline a:hover, #page-outline a:focus-visible { color: var(--forest-deep); background: var(--surface); }
+#page-outline a:hover, #page-outline a:focus-visible { color: var(--forest-deep); }
+#page-outline a:hover::before { background: var(--line-strong); }
 #page-outline a:focus-visible { outline-offset: -3px; }
-#page-outline a[aria-current] {
-  --length: 26px;
-  color: var(--forest-deep); font-weight: 700; background: var(--surface-tint);
-}
+#page-outline a[aria-current] { color: var(--forest); font-weight: 680; }
 #page-outline a[aria-current]::before { background: var(--forest); }
 @media (min-width: 960px) {
   :root {
@@ -105,7 +99,6 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   #page-outline {
     left: calc(var(--article-left) - var(--toc-width) - var(--toc-gap));
     width: var(--toc-width);
-    box-shadow: inset 0 0 0 1px var(--line), 0 4px 16px rgb(22 37 29 / 5%);
   }
   .container {
     margin-left: var(--article-left);
@@ -123,14 +116,24 @@ img, video, canvas, svg { display: block; max-width: 100%; }
     border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(24 44 30 / 10%);
     cursor: pointer;
   }
-  .outline-toggle[aria-expanded=true] { background: var(--forest); color: white; }
+  .outline-toggle[aria-expanded=true] { background: transparent; border: 0; box-shadow: none; }
+  .outline-toggle[aria-expanded=false] .close-icon,
+  .outline-toggle[aria-expanded=true] .list-icon { display: none; }
+  body:has(.outline-toggle[aria-expanded=true])::before {
+    content: ''; position: fixed; inset: 0; z-index: 14;
+    background: rgb(26 34 28 / 16%);
+  }
   #page-outline {
-    --row: 40px; --menu-top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+    --row: 42px;
     display: none; transform: none;
-    top: var(--menu-top); left: auto; right: max(10px, env(safe-area-inset-right));
-    max-height: calc(100dvh - var(--menu-top) - 12px);
+    inset: 0 0 0 auto; width: min(82vw, 248px); max-height: none;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)) 22px;
+    background: var(--paper);
     overscroll-behavior: contain;
   }
+  #page-outline h2 { margin-bottom: 16px; }
+  #page-outline a { font-size: 15px; }
+  #page-outline ol ol a { font-size: 14px; }
   #page-outline.is-open { display: block; }
 }
 

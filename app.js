@@ -383,8 +383,10 @@
       const id = 'split_' + mode + '_' + key;
       let position = 50, fit = 1;
       let resumeAt = 0, heldPosition = 50;
-      if (teaser) video.id = 'teaser-video';
-      node.querySelector('.clip-tag.right').textContent = teaser ? 'FVD-Enhancer' : 'Ours · ' + mode.toUpperCase();
+      if (teaser) {
+        video.id = 'teaser-video';
+        node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
+      }
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -588,7 +590,7 @@
     return {bind, render};
   }
 
-  // A single 3 × 2 clip holds the six QF renders at identical camera poses.
+  // A single 3 × 2 clip holds the six fine-tuned 3DGS renders at identical camera poses.
   // Hold the completed EPIs after view 47, then advance the scene carousel.
   function createEpiPlayer(root, load, items, reel) {
     const fps = 12, views = epiViews;
@@ -1407,39 +1409,39 @@
       {
         id: 'grid_qf_dl3dv_3v',
         scene: 'Entrance', label: 'DL3DV-140 · 3v (Glass Entrance)',
-        caption: '<b>DL3DV-140 &middot; 3 Views (QF)</b> &mdash; Compare the glass doors and ceiling beams.',
+        caption: '<b>DL3DV-140 &middot; 3 Views</b> &mdash; Compare the glass doors and ceiling beams.',
       },
       {
         id: 'grid_qf_dl3dv_6v',
         scene: 'Salon', label: 'DL3DV-140 · 6v (Barber Chairs)',
-        caption: '<b>DL3DV-140 &middot; 6 Views (QF)</b> &mdash; Follow the edges of the barber chairs and wall tiles.',
+        caption: '<b>DL3DV-140 &middot; 6 Views</b> &mdash; Follow the edges of the barber chairs and wall tiles.',
       },
       {
         id: 'grid_qf_tnt_3v',
         scene: 'Loader', label: 'Tanks & Temples · 3v (Caterpillar)',
-        caption: '<b>Tanks &amp; Temples &middot; 3 Views (Zero-Shot QF)</b> &mdash; Compare the cab and rear tire of the Caterpillar loader.',
+        caption: '<b>Tanks &amp; Temples &middot; 3 Views (Zero-Shot)</b> &mdash; Compare the cab and rear tire of the Caterpillar loader.',
       },
       {
         id: 'grid_qf_re10k_3v',
         scene: 'Living room', label: 'RealEstate10K · 3v (Living Room)',
-        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot QF)</b> &mdash; Look at the fireplace and the adjoining wall.',
+        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot)</b> &mdash; Look at the fireplace and the adjoining wall.',
       },
     ],
     qe: [
       {
         id: 'grid_qe_dl3dv_3v',
         scene: 'Entrance', label: 'DL3DV-140 · 3v (Glass Entrance)',
-        caption: '<b>DL3DV-140 &middot; 3 Views (QE)</b> &mdash; Follow the door frames as the camera moves.',
+        caption: '<b>DL3DV-140 &middot; 3 Views</b> &mdash; Follow the door frames as the camera moves.',
       },
       {
         id: 'grid_qe_tnt_6v',
         scene: 'Truck', label: 'Tanks & Temples · 6v (Truck)',
-        caption: '<b>Tanks &amp; Temples &middot; 6 Views (Zero-Shot QE)</b> &mdash; Compare the truck bed and wheel arches.',
+        caption: '<b>Tanks &amp; Temples &middot; 6 Views (Zero-Shot)</b> &mdash; Compare the truck bed and wheel arches.',
       },
       {
         id: 'grid_qe_m360_3v',
         scene: 'Bonsai', label: 'Mip-NeRF 360 · 3v (Bonsai)',
-        caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot QE)</b> &mdash; Compare the fine leaves on the bonsai.',
+        caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot)</b> &mdash; Compare the fine leaves on the bonsai.',
       },
     ],
   };

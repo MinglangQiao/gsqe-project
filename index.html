@@ -16,17 +16,18 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-title-47">
+  <link rel="stylesheet" href="styles.css?v=fvd-contents-48">
   <script defer src="gaussian-title.js?v=fvd-title-47"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-scenes-44"></script>
+  <script defer src="app.js?v=fvd-labels-46"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <button type="button" class="outline-toggle" aria-label="Contents" aria-controls="page-outline" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
-      <path d="M4 6h.25M4 12h.25M4 18h.25M9 6h11M9 12h11M9 18h11"/>
+      <path class="list-icon" d="M4 6h.25M4 12h.25M4 18h.25M9 6h11M9 12h11M9 18h11"/>
+      <path class="close-icon" d="M5 5l14 14M19 5L5 19"/>
     </svg>
   </button>
   <nav id="page-outline" aria-label="Contents">
@@ -90,7 +91,7 @@
       <div class="teaser-card" role="region" aria-label="Before and after 3DGS fine-tuning">
         <div class="teaser-frame" id="teaser-track"></div>
         <div class="teaser-thumbs scene-thumbs" role="group" aria-label="Choose a scene"></div>
-        <p class="teaser-caption">Rendered views after 3DGS fine-tuning <b>(QF)</b></p>
+        <p class="teaser-caption">Rendered views after 3DGS fine-tuning</p>
         <span class="visually-hidden" id="teaser-help">Drag to compare, or use arrow keys. Click the video or press Space to pause or play.</span>
         <span class="visually-hidden" id="teaser-status" aria-live="polite"></span>
       </div>
@@ -106,8 +107,8 @@
       </div>
       <div class="explorer-toolbar">
         <div class="segmented" role="group" aria-label="Enhancement stage">
-          <button class="seg-btn active" type="button" aria-pressed="true" data-split-stage="qe">Video enhancement (QE)</button>
-          <button class="seg-btn" type="button" aria-pressed="false" data-split-stage="qf">3DGS fine-tuning (QF)</button>
+          <button class="seg-btn active" type="button" aria-pressed="true" data-split-stage="qe">Video enhancement</button>
+          <button class="seg-btn" type="button" aria-pressed="false" data-split-stage="qf">3DGS fine-tuning</button>
         </div>
       </div>
       <div class="reel" role="region" aria-roledescription="carousel" aria-labelledby="explorer-heading">
@@ -288,11 +289,11 @@
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Enhanced novel view before 3D fine-tuning"></canvas>
-            <figcaption><h3><span>02</span> Enhance video (QE)</h3><p>Differential diffusion makes stronger corrections to distorted door frames and lighter edits to clear areas.</p></figcaption>
+            <figcaption><h3><span>02</span> Enhance video</h3><p>Differential diffusion makes stronger corrections to distorted door frames and lighter edits to clear areas.</p></figcaption>
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Novel view rendered from the refined 3D Gaussians"></canvas>
-            <figcaption><h3><span>03</span> Fine-tune 3DGS (QF)</h3><p>The enhanced video guides 3DGS fine-tuning. We move redundant Gaussians to fill gaps.</p></figcaption>
+            <figcaption><h3><span>03</span> Fine-tune 3DGS</h3><p>The enhanced video guides 3DGS fine-tuning. We move redundant Gaussians to fill gaps.</p></figcaption>
           </figure>
         </div>
         <label class="story-timeline">Camera path <input id="story-seek" type="range" min="0" max="46" value="0" aria-label="Camera position"><output id="story-frame">01 / 47</output></label>
@@ -307,8 +308,8 @@
           <h2 id="comparisons-heading">Method comparison</h2>
         </div>
         <div class="segmented" role="group" aria-label="Comparison task">
-          <button class="seg-btn active" type="button" aria-pressed="true" data-grid-tab="qe">Video enhancement (QE)</button>
-          <button class="seg-btn" type="button" aria-pressed="false" data-grid-tab="qf">3DGS fine-tuning (QF)</button>
+          <button class="seg-btn active" type="button" aria-pressed="true" data-grid-tab="qe">Video enhancement</button>
+          <button class="seg-btn" type="button" aria-pressed="false" data-grid-tab="qf">3DGS fine-tuning</button>
         </div>
       </div>
 
@@ -321,7 +322,7 @@
           <img class="grid-preview" alt="" hidden fetchpriority="high">
         </div>
         <figcaption class="grid-video-footer">
-          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views (QE)</b> &mdash; Sharper, temporally consistent novel views.</div>
+          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views</b> &mdash; Sharper, temporally consistent novel views.</div>
           <div class="timeline-wrap">
             <input id="grid-scrub" type="range" min="0" max="1000" value="0" aria-label="Seek multi-method comparison video">
           </div>
