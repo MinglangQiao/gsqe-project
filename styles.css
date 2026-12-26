@@ -75,10 +75,10 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   position: relative;
   display: flex; align-items: center; min-height: var(--row);
   padding-left: var(--indent);
-  color: var(--muted); font-size: 13.5px; font-weight: 460;
+  color: var(--muted); font-size: 15px; font-weight: 460;
   text-decoration: none; white-space: nowrap;
 }
-#page-outline ol ol a { padding-left: calc(var(--indent) + 15px); font-size: 12.5px; }
+#page-outline ol ol a { padding-left: calc(var(--indent) + 15px); font-size: 14px; }
 #page-outline a::before {
   content: '';
   position: absolute; left: -2px; top: 12%; bottom: 12%;
@@ -92,14 +92,15 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 #page-outline a[aria-current]::before { background: var(--forest); }
 @media (min-width: 960px) {
   :root {
-    --toc-width: clamp(174px, 15vw, 204px);
+    --toc-space: clamp(174px, 15vw, 204px);
     --toc-gap: clamp(18px, 2vw, 36px);
-    --article-left: max(50% - 600px, 12px + var(--toc-width) + var(--toc-gap));
+    --article-left: max(50% - 600px, 12px + var(--toc-space) + var(--toc-gap));
   }
   #page-outline {
-    left: calc(var(--article-left) - var(--toc-width) - var(--toc-gap));
-    width: var(--toc-width);
+    right: calc(100% - var(--article-left) + var(--toc-gap));
+    min-width: 164px;
   }
+  #page-outline h2 { font-size: 16px; }
   .container {
     margin-left: var(--article-left);
     width: min(1200px, 100% - var(--article-left) - var(--toc-gap));
@@ -132,8 +133,6 @@ img, video, canvas, svg { display: block; max-width: 100%; }
     overscroll-behavior: contain;
   }
   #page-outline h2 { margin-bottom: 16px; }
-  #page-outline a { font-size: 15px; }
-  #page-outline ol ol a { font-size: 14px; }
   #page-outline.is-open { display: block; }
 }
 
