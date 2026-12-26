@@ -1,384 +1,158 @@
-// Procedural 3D Gaussian Splatting title reconstruction animation.
-// Upgraded from v1 to support the full paper title:
-// "FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model"
+// Keep the paper title as native text. Only three small stroke segments change.
 (() => {
-  const heading = document.querySelector('.reconstruction-title');
-  const canvas = heading?.querySelector('canvas');
-  const context = canvas?.getContext('2d');
-  if (!context) return;
+  const title = document.querySelector('.reconstruction-title');
+  const term = title?.querySelector('.gaussian-word');
+  const baseline = term?.querySelector('.title-baseline');
+  const canvas = title?.querySelector('.reconstruction-canvas');
+  const ctx = canvas?.getContext('2d');
+  if (!ctx || !baseline || !CSS.supports('mask-composite', 'intersect')) return;
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const palette = [[34, 54, 47], [48, 76, 64], [70, 114, 92], [138, 138, 82], [62, 128, 122], [72, 140, 150]];
-  const sprites = palette.map(color => {
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 48;
-    const brush = sprite.getContext('2d');
-    const gradient = brush.createRadialGradient(24, 24, 0, 24, 24, 24);
-    for (let i = 0; i <= 12; i++) {
-      const r = i / 12;
-      gradient.addColorStop(r, `rgba(${color},${i === 12 ? 0 : Math.exp(-5.5 * r * r)})`);
+  const duration = 1600;
+  const palette = ['147,129,58', '76,122,73', '57,118,98', '55,135,149', '56,110,105'];
+  const mix = (a, b, t) => a + (b - a) * t;
+  function smooth(from, to, time) {
+    const t = Math.min(1, Math.max(0, (time - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  }
+  function random(seed) {
+    const n = Math.sin(seed * 127.31 + 689.77) * 48271.27;
+    return n - Math.floor(n);
+  }
+
+  function sprite(rgb) {
+    const image = document.createElement('canvas');
+    image.width = image.height = 96;
+    const brush = image.getContext('2d');
+    const gradient = brush.createRadialGradient(48, 48, 0, 48, 48, 48);
+    for (let k = 0; k <= 16; k++) {
+      const opacity = k === 16 ? 0 : Math.exp(-4.15 * (k / 16) ** 2);
+      gradient.addColorStop(k / 16, `rgba(${rgb},${opacity})`);
     }
     brush.fillStyle = gradient;
-    brush.fillRect(0, 0, 48, 48);
-    return sprite;
-  });
-
-  // Matte anisotropic Gaussian splats in sage, mineral teal, olive, and warm gold.
-  const splatPalette = [[102, 148, 122], [74, 142, 152], [150, 173, 122], [190, 156, 98]];
-  const volumeSprites = splatPalette.map(color => {
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 64;
-    const brush = sprite.getContext('2d');
-    const tint = color.map(channel => Math.round(channel * 0.83 + 247 * 0.17));
-    const surface = brush.createRadialGradient(27, 27, 0, 32, 32, 31);
-    surface.addColorStop(0, `rgba(${tint},.86)`);
-    surface.addColorStop(0.24, `rgba(${color},.82)`);
-    surface.addColorStop(0.5, `rgba(${color},.58)`);
-    surface.addColorStop(0.74, `rgba(${color},.20)`);
-    surface.addColorStop(1, `rgba(${color},0)`);
-    brush.fillStyle = surface;
-    brush.fillRect(0, 0, 64, 64);
-    return sprite;
-  });
-
-  let particles = [];
-  let floaters = [];
-  let healthyText = null;
-  let width = 0;
-  let height = 0;
-  let frame = 0;
-  let started = null;
-  let lastFrame = 0;
-  let progress = 0;
-  let initialized = false;
-  let hiddenAt = 0;
-  let hoverRegions = [];
-  let hovering = false;
-  let loopTimer = 0;
-  const duration = 2500;
-  const pointer = { x: 0, y: 0 };
-
-  const random = seed => {
-    const n = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  const smooth = (from, to, value) => {
-    const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
-    return t * t * (3 - 2 * t);
-  };
-
-  // Spatially coherent confidence field: clean regions stay crisp while damaged patches repair.
-  const damageAt = (x, y) => {
-    const cellX = x / (width < 600 ? 35 : 57);
-    const cellY = y / (width < 600 ? 23 : 31);
-    const ix = Math.floor(cellX);
-    const iy = Math.floor(cellY);
-    const tx = smooth(0, 1, cellX - ix);
-    const ty = smooth(0, 1, cellY - iy);
-    const mix = (a, b, t) => a + (b - a) * t;
-    const a = mix(random(ix + iy * 79 + 27), random(ix + 1 + iy * 79 + 27), tx);
-    const b = mix(random(ix + (iy + 1) * 79 + 27), random(ix + 1 + (iy + 1) * 79 + 27), tx);
-    return smooth(0.42, 0.64, mix(a, b, ty));
-  };
-
-  function splat(x, y, radius, ratio, angle, color, opacity, volume = false) {
-    if (opacity < 0.012) return;
-    context.save();
-    context.translate(x, y);
-    context.rotate(angle);
-    context.globalAlpha = opacity;
-    context.drawImage(
-      (volume ? volumeSprites : sprites)[color],
-      -radius,
-      -radius * ratio,
-      radius * 2,
-      radius * 2 * ratio
-    );
-    context.restore();
+    brush.fillRect(0, 0, 96, 96);
+    return image;
   }
 
-  function draw(now) {
-    frame = 0;
-    if (document.hidden) return;
-    if (started === null) started = now;
-    if (now - lastFrame < 28 && progress < 1 && !motion.matches) {
-      requestDraw();
-      return;
-    }
-    lastFrame = now;
-    progress = motion.matches ? 1 : Math.min(1, (now - started) / duration);
-    const repair = smooth(0.08, 0.96, progress);
-    const damage = 1 - repair;
-    const precision = smooth(0.58, 1, repair);
-    const textOpacity = smooth(0.72, 1, repair) * 0.92;
-    const opacity = 1 - precision * 0.58;
-    heading.style.setProperty('--type-opacity', motion.matches ? 1 : textOpacity);
-    heading.dataset.reconstruction =
-      progress >= 1 ? 'restored' : repair < 0.08 ? 'partial' : repair < 0.72 ? 'repairing' : 'refining';
-
-    context.clearRect(0, 0, width, height);
-    if (healthyText) {
-      context.globalAlpha = Math.max(0, 0.92 - textOpacity);
-      context.drawImage(healthyText, 0, 0, width, height);
-      context.globalAlpha = 1;
-    }
-
-    for (const p of particles) {
-      const presence = p.birth === 0 ? 1 : smooth(p.birth, Math.min(1, p.birth + 0.18), repair);
-      if (presence < 0.01) continue;
-      const localDamage = damage * p.damage;
-      const displacement = damage * damage * p.damage;
-      const depthShift = p.depth * (motion.matches ? 0 : 0.4 + localDamage);
-      const x = p.x + (p.fragmentX + p.jitterX) * displacement + pointer.x * depthShift;
-      const y = p.y + (p.fragmentY + p.jitterY) * displacement + pointer.y * depthShift * 0.6;
-      const radius = p.radius * (1 + localDamage * 0.72);
-      const angle = p.angle * localDamage + p.tangent * (1 - localDamage);
-      const texture = 1 - damage * 0.85 * (1 - p.damage);
-      splat(
-        x, y, radius, 0.72 - localDamage * 0.08, angle, p.color,
-        presence * opacity * texture * (0.69 + p.depth * 0.24) * (1 - localDamage * 0.83)
-      );
-      if (p.coarse && localDamage > 0.015) {
-        splat(
-          x, y,
-          p.radius * (1 + localDamage * (2.85 + p.depth * 1.2)),
-          0.38 + p.depth * 0.18,
-          angle,
-          p.splatColor,
-          Math.pow(localDamage, 0.85) * (0.74 + p.depth * 0.15),
-          true
-        );
-      }
-    }
-
-    for (const p of floaters) {
-      splat(
-        p.x + p.dx * damage,
-        p.y + p.dy * damage,
-        p.radius * (1 + damage),
-        0.34 + p.depth * 0.18,
-        p.angle,
-        p.splatColor,
-        damage * damage * 0.42,
-        true
-      );
-    }
-
-    if (progress < 1) requestDraw();
-    else queueReplay();
-  }
-
-  function requestDraw() {
-    if (!frame && !document.hidden) frame = requestAnimationFrame(draw);
-  }
-
-  function restart() {
-    if (!initialized || motion.matches || progress < 1) return;
-    started = null;
-    lastFrame = 0;
-    progress = 0;
-    pointer.x = pointer.y = 0;
-    heading.style.setProperty('--type-opacity', 0);
-    requestDraw();
-  }
-
-  function clearReplay() {
-    clearTimeout(loopTimer);
-    loopTimer = 0;
-  }
-
-  function queueReplay() {
-    if (!hovering || motion.matches || document.hidden || loopTimer) return;
-    loopTimer = setTimeout(() => {
-      loopTimer = 0;
-      if (hovering && !document.hidden) restart();
-    }, 450);
-  }
-
-  function rebuild() {
-    const bounds = canvas.getBoundingClientRect();
-    const headingBounds = heading.getBoundingClientRect();
-    hoverRegions = [];
-    width = bounds.width;
-    height = bounds.height;
-    if (!width || !height) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const mask = document.createElement('canvas');
-    mask.width = Math.ceil(width);
-    mask.height = Math.ceil(height);
-    const brush = mask.getContext('2d', { willReadFrequently: true });
-    brush.textBaseline = 'alphabetic';
-
-    for (const label of heading.querySelectorAll('[data-splat-text]')) {
-      const style = getComputedStyle(label);
-      brush.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      brush.letterSpacing = style.letterSpacing;
-      const box = label.getBoundingClientRect();
-      const gradient = brush.createLinearGradient(box.left - bounds.left, 0, box.right - bounds.left, 0);
-      if (label.classList.contains('gaussian-word')) {
-        gradient.addColorStop(0, '#8e8954');
-        gradient.addColorStop(0.5, '#51856c');
-        gradient.addColorStop(1, '#478f96');
-      } else if (label.classList.contains('title-brand')) {
-        gradient.addColorStop(0, '#223b32');
-        gradient.addColorStop(0.55, '#3b6a52');
-        gradient.addColorStop(1, '#3d7d85');
-      } else {
-        gradient.addColorStop(0, '#263b37');
-        gradient.addColorStop(1, label.classList.contains('title-phrase') ? '#52786a' : '#344b41');
-      }
-      brush.fillStyle = gradient;
-      const text = label.firstChild;
-      if (!text || text.nodeType !== Node.TEXT_NODE) continue;
-      const range = document.createRange();
-      const lines = [];
-      for (let i = 0; i < text.length; i++) {
-        range.setStart(text, i);
-        range.setEnd(text, i + 1);
-        const rect = range.getBoundingClientRect();
-        let line = lines.at(-1);
-        if (!line || Math.abs(line.top - rect.top) > 2) {
-          line = { text: '', left: rect.left, right: rect.right, top: rect.top, height: rect.height };
-          lines.push(line);
-        }
-        line.text += text.textContent[i];
-        line.right = rect.right;
-      }
-      for (const line of lines) {
-        hoverRegions.push({
-          left: line.left - headingBounds.left,
-          right: line.right - headingBounds.left,
-          top: line.top - headingBounds.top,
-          bottom: line.top + line.height - headingBounds.top
-        });
-        const metrics = brush.measureText(line.text);
-        const ascent = metrics.fontBoundingBoxAscent ?? parseFloat(style.fontSize) * 0.9;
-        const descent = metrics.fontBoundingBoxDescent ?? parseFloat(style.fontSize) * 0.24;
-        const baseline = line.top - bounds.top + (line.height - ascent - descent) / 2 + ascent;
-        brush.fillText(line.text, line.left - bounds.left, baseline);
-      }
-    }
-
-    const maskData = brush.getImageData(0, 0, mask.width, mask.height);
-    const pixels = maskData.data;
-    healthyText = document.createElement('canvas');
-    healthyText.width = mask.width;
-    healthyText.height = mask.height;
-    const healthyBrush = healthyText.getContext('2d');
-    const healthyData = healthyBrush.createImageData(mask.width, mask.height);
-    healthyData.data.set(pixels);
-    for (let y = 0; y < mask.height; y++) {
-      for (let x = 0; x < mask.width; x++) {
-        const alpha = (y * mask.width + x) * 4 + 3;
-        if (pixels[alpha]) healthyData.data[alpha] *= 1 - damageAt(x, y);
-      }
-    }
-    healthyBrush.putImageData(healthyData, 0, 0);
-
-    const spacing = width < 600 ? 1.55 : 2.1;
-    particles = [];
-    floaters = [];
-    let seed = 0;
-    for (let y = 0; y < mask.height; y += spacing) {
-      for (let x = 0; x < mask.width; x += spacing) {
-        const pixel = (Math.floor(y) * mask.width + Math.floor(x)) * 4;
-        if (pixels[pixel + 3] < 85) continue;
-        const i = seed++;
-        const tile = Math.floor(x / 19) + Math.floor(y / 13) * 79;
-        const localDamage = damageAt(x, y);
-        const initiallyVisible = localDamage < 0.12 || random(i + 8) < 0.78 - localDamage * 0.23;
-        let color = 0;
-        let distance = Infinity;
-        palette.forEach((rgb, index) => {
-          const d = rgb.reduce((sum, channel, c) => sum + (channel - pixels[pixel + c]) ** 2, 0);
-          if (d < distance) { color = index; distance = d; }
-        });
-        const p = {
-          x, y, color, damage: localDamage, coarse: random(i + 103) < 0.12,
-          splatColor: random(tile + 117) < 0.15 ? 3 : Math.floor(random(tile + 119) * 3),
-          birth: initiallyVisible ? 0 : 0.04 + random(tile + 19) * 0.36 + random(i + 14) * 0.24 + localDamage * 0.12,
-          radius: spacing * (1.1 + random(i + 2) * 0.3),
-          depth: random(i + 5),
-          angle: (random(tile + 3) - 0.5) * Math.PI,
-          tangent: random(i + 4) * 0.5,
-          fragmentX: (random(tile + 7) - 0.5) * 10,
-          fragmentY: (random(tile + 11) - 0.5) * 7,
-          jitterX: (random(i + 17) - 0.5) * 4,
-          jitterY: (random(i + 23) - 0.5) * 4
+  // Five near the stroke and five farther away, all converging along its tangent.
+  function patch(key, dx, dy, rx, ry, tilt, direction, index) {
+    const cos = Math.cos(tilt), sin = Math.sin(tilt);
+    const pieces = Array.from({length: 10}, (_, j) => {
+      const seed = index * 113 + j * 7, a = (j % 5 - 2) / 2;
+      const phase = random(seed + 3), color = index + Math.floor(random(seed + 5) * 2);
+      if (j >= 5) {
+        const radius = .30 + .15 * random(seed + 4);
+        const angle = direction + a * 1.36 + (random(seed + 1) - .5) * .45;
+        const length = .125 + .082 * random(seed + 4);
+        return {
+          sx: Math.cos(angle) * radius * (index === 0 ? .97 : 1.36),
+          sy: Math.sin(angle) * radius * (index === 2 ? .59 : .79),
+          ax: a * rx * .8 * cos, ay: a * ry * .8 * sin,
+          rotation: 3 * (random(seed + 2) - .5), length,
+          thickness: length * (.39 + .33 * random(seed + 6)), phase, color
         };
-        particles.push(p);
-        if (localDamage > 0.6 && random(i + 80) < 0.012) {
-          floaters.push({
-            ...p,
-            dx: (random(i + 90) - 0.5) * 45,
-            dy: (random(i + 91) - 0.5) * 30,
-            radius: 2.5 + random(i + 92) * 2
-          });
-        }
       }
-    }
-    particles.sort((a, b) => a.depth - b.depth);
-    if (!initialized) {
-      initialized = true;
-      started = null;
-      progress = motion.matches ? 1 : 0;
-      heading.style.setProperty('--type-opacity', motion.matches ? 1 : 0);
-      heading.classList.add('splats-ready');
-    }
-    requestDraw();
+      const offset = .119 + .196 * random(seed + 1);
+      const angle = tilt + Math.PI * .5 + (random(seed) - .5) * 1.25 + (j === 1 || j === 4 ? Math.PI : 0);
+      const along = a * Math.max(rx, ry) * .83;
+      return {
+        sx: a * rx * cos + offset * Math.cos(angle),
+        sy: a * ry * sin + offset * Math.sin(angle),
+        ax: along * cos, ay: along * sin,
+        rotation: (random(seed + 2) - .5) * 1.95, length: .138 + .148 * random(seed + 4),
+        thickness: .069 + .041 * random(seed + 6), phase, color
+      };
+    });
+    return {key, dx, dy, rx, ry, tilt, pieces, begin: 255 + index * 155};
   }
 
-  function trackPointer(event) {
-    if (motion.matches || event.pointerType === 'touch') return;
-    const box = heading.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
-    const overText = hoverRegions.some(
-      region => x >= region.left && x <= region.right && y >= region.top && y <= region.bottom
-    );
-    if (overText !== hovering) {
-      hovering = overText;
-      if (hovering) restart();
-      else clearReplay();
+  const patches = [
+    patch('G', .201, -.14, .166, .137, .78, 2.08, 0),
+    patch('p', .236, .005, .11, .16, 1.56, 1.6, 1),
+    patch('tt', .462, -.433, .215, .085, 0, -1.88, 2)
+  ];
+  let sprites, size, frame = 0, start = -Infinity;
+
+  // Measure the rendered glyphs so the same coordinates work at every breakpoint.
+  function layout() {
+    const box = term.getBoundingClientRect(), parent = title.getBoundingClientRect();
+    const text = term.firstChild, range = new Range();
+    size = parseFloat(getComputedStyle(term).fontSize);
+    const base = baseline.getBoundingClientRect().top - box.top;
+    for (const point of patches) {
+      const i = text.data.indexOf(point.key);
+      if (i < 0) return false;
+      range.setStart(text, i);
+      range.setEnd(text, i + point.key.length);
+      const glyph = range.getBoundingClientRect();
+      point.x = (glyph.left - box.left + glyph.width * point.dx) / size;
+      point.y = base / size + point.dy;
     }
-    pointer.x = (x / box.width) * 2 - 1;
-    pointer.y = (y / box.height) * 2 - 1;
-    requestDraw();
+    const pad = size * .55, dpr = Math.min(devicePixelRatio || 1, 3);
+    const width = box.width + 2 * pad, height = box.height + 2 * pad;
+    Object.assign(canvas.style, {
+      left: box.left - parent.left - pad + 'px', top: box.top - parent.top - pad + 'px',
+      width: width + 'px', height: height + 'px'
+    });
+    canvas.width = Math.ceil(width * dpr);
+    canvas.height = Math.ceil(height * dpr);
+    ctx.setTransform(size * dpr, 0, 0, size * dpr, pad * dpr, pad * dpr);
+    return true;
   }
 
-  heading.addEventListener('pointerenter', trackPointer);
-  heading.addEventListener('pointermove', trackPointer);
-  heading.addEventListener('pointerleave', () => {
-    hovering = false;
-    clearReplay();
-    pointer.x = pointer.y = 0;
-    requestDraw();
-  });
-  motion.addEventListener('change', () => {
-    if (motion.matches) {
-      hovering = false;
-      clearReplay();
-      progress = 1;
-      started = performance.now() - duration;
+  function drawPatch({x, y, rx, ry, pieces, begin, tilt}, t) {
+    const gap = 1 - smooth(begin + 345, begin + 845, t);
+    const fade = 1 - smooth(begin + 590, begin + 885, t);
+    for (const p of pieces) {
+      const s = smooth(begin + 170 * p.phase, begin + 700 + 110 * p.phase, t);
+      const m = (1 - s) * (1 + .025 * Math.sin(t / 164 + p.rotation));
+      const arc = Math.sin(s * Math.PI);
+      const w = mix(p.length, .117, s), h = mix(p.thickness, .074, s);
+      ctx.save();
+      ctx.translate(x + mix(p.ax, p.sx, m) + p.sy * .16 * arc, y + mix(p.ay, p.sy, m) - p.sx * .26 * arc);
+      ctx.rotate(mix(p.rotation, tilt, s));
+      ctx.globalAlpha = (.62 + .22 * p.phase) * .925 * fade;
+      ctx.drawImage(sprites[p.color], -w, -h, 2 * w, 2 * h);
+      if (s < 1) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, w * .71, h * .71, 0, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(.014, .68 / size);
+        ctx.strokeStyle = `rgba(${palette[p.color]},${(1 - s) * .73})`;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    requestDraw();
+    return `radial-gradient(ellipse ${rx * size}px ${ry * size}px at ${x * size}px ${y * size}px, rgba(0,0,0,${1 - gap * .78}) 36%, black 100%)`;
+  }
+
+  function finish() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    canvas.hidden = true;
+    term.style.removeProperty('mask-image');
+    term.style.removeProperty('mask-composite');
+  }
+  function draw(now) {
+    const t = now - start;
+    if (t >= duration) return finish();
+    ctx.clearRect(-1, -1, canvas.width, canvas.height);
+    term.style.maskImage = patches.map(point => drawPatch(point, t)).join(',');
+    frame = requestAnimationFrame(draw);
+  }
+  function play() {
+    if (frame || motion.matches || document.hidden || !layout()) return;
+    sprites ??= palette.map(sprite);
+    canvas.hidden = false;
+    term.style.maskComposite = 'intersect';
+    start = performance.now();
+    draw(start);
+  }
+  term.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse' && performance.now() - start > 3200) play();
   });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      hiddenAt = performance.now();
-      clearReplay();
-    } else {
-      if (started !== null && hiddenAt) started += performance.now() - hiddenAt;
-      hiddenAt = 0;
-      requestDraw();
-    }
-  });
-  document.fonts.ready.then(() => {
-    rebuild();
-    new ResizeObserver(rebuild).observe(heading);
-  });
+  term.addEventListener('click', play);
+  motion.addEventListener('change', finish);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
+  window.addEventListener('resize', () => { if (frame && !layout()) finish(); });
+  document.fonts.ready.then(play);
 })();

@@ -145,7 +145,7 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   line-height: 1.08;
   text-wrap: balance;
 }
-/* Gradients mirror the colours drawn by gaussian-title.js. Padding keeps descenders inside the clip. */
+/* Keep descenders inside the gradient clip. */
 .title-brand, .title-phrase, .gaussian-word {
   display: inline-block; vertical-align: baseline;
   padding-bottom: .14em; margin-bottom: -.14em;
@@ -164,17 +164,16 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   color: #304239;
   text-wrap: balance;
 }
-.reconstruction-title.splats-ready .title-main,
-.reconstruction-title.splats-ready .title-subtitle { opacity: var(--type-opacity, 1); }
-.reconstruction-title[data-reconstruction="restored"] .reconstruction-canvas { opacity: 0; }
-.reconstruction-title[data-reconstruction="restored"] :is(.title-main,.title-subtitle) { opacity: 1; }
+.title-baseline { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .reconstruction-canvas {
   position: absolute;
   z-index: 1;
-  inset: -16px 0;
-  width: 100%;
-  height: calc(100% + 32px);
+  max-width: none;
   pointer-events: none;
+}
+.reconstruction-canvas[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .gaussian-word { cursor: pointer; }
 }
 
 .authors {
@@ -1307,7 +1306,6 @@ main { counter-reset: section; }
   .title-main { font-size: clamp(20px, 7.15vw, 34px); letter-spacing: -.01em; line-height: 1.14; }
   .title-brand, .title-phrase { display: block; width: fit-content; }
   .title-brand { font-size: 1.08em; }
-  .gaussian-word { display: inline; }
   .title-subtitle { font-size: clamp(16.5px, 4.4vw, 21px); }
   .authors { gap: 2px 12px; margin-top: 18px; font-size: 14.5px; }
   .affiliations { gap: 1px 12px; font-size: 12px; }
@@ -1341,8 +1339,7 @@ main { counter-reset: section; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .bubble-node, .bubble-node circle { transition: none !important; }
-  .reconstruction-title.splats-ready .title-main,
-  .reconstruction-title.splats-ready .title-subtitle { opacity: 1; }
+  .reconstruction-canvas { display: none; }
   .button, #page-outline a::before { transition: none; }
 }
 
