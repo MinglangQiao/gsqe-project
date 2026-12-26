@@ -136,14 +136,18 @@
   function createSceneReel(root, count, onChange) {
     const rail = root.querySelector('.reel-window');
     const dots = root.querySelector('.reel-dots, .reel-thumbs');
+    const thumbnails = dots.classList.contains('reel-thumbs');
     let items = [], index = 0, drag = null;
     const last = () => items.length - count();
     const stride = () => (rail.scrollWidth - rail.clientWidth) / Math.max(1, last());
 
     function mark(i) {
       index = Math.min(last(), Math.max(0, i));
-      [...dots.children].forEach((dot, j) => dot.setAttribute('aria-current', j === index));
       items.forEach((item, j) => { item.node.inert = j < index || j >= index + count(); });
+      [...dots.children].forEach((dot, j) => {
+        if (thumbnails) dot.setAttribute('aria-pressed', !items[j].node.inert);
+        else dot.setAttribute('aria-current', j === index);
+      });
       onChange(index, items.slice(index, index + count()).map(item => item.name).join(', '));
     }
     function go(i, animate = true) {
@@ -157,10 +161,12 @@
     function layout(nextItems = items, current = index) {
       items = nextItems;
       dots.replaceChildren();
-      items.slice(0, last() + 1).forEach((item, i) => {
+      // Each scene gets a thumbnail, while a dot represents a whole spread.
+      const choices = thumbnails ? items : items.slice(0, last() + 1);
+      choices.forEach((item, i) => {
         const dot = document.createElement('button');
         dot.type = 'button';
-        dot.title = items.slice(i, i + count()).map(x => x.name).join(' and ');
+        dot.title = thumbnails ? item.name : items.slice(i, i + count()).map(x => x.name).join(' and ');
         dot.setAttribute('aria-label', 'Show ' + dot.title);
         if (item.thumb) {
           const img = new Image();
@@ -170,7 +176,7 @@
           img.src = item.thumb;
           dot.append(img);
         }
-        dot.addEventListener('click', () => go(i));
+        dot.addEventListener('click', () => go(Math.min(i, last())));
         dots.append(dot);
       });
       go(Math.min(last(), current), false);
@@ -1358,11 +1364,11 @@
   // 5. ERROR MASK VIDEO + INTERACTIVE 5-SCENE x 3/6/9-VIEW OVERLAY INSPECTOR
   // =========================================================================
   const MASK_SCENES = [
-    { slug: 'dl3dv_statue', label: 'DL3DV · Park Statue (Outdoor)' },
-    { slug: 'dl3dv_bookstore', label: 'DL3DV · Bookstore (Indoor)' },
-    { slug: 'm360_garden', label: 'Mip-NeRF 360 · Garden (Zero-Shot)' },
-    { slug: 'tnt_truck', label: 'Tanks & Temples · Truck (Zero-Shot)' },
-    { slug: 're10k_staircase', label: 'RealEstate10K · Staircase (Zero-Shot)' },
+    { slug: 'dl3dv_statue', title: 'Park statue', meta: 'DL3DV-140 · Outdoor' },
+    { slug: 'dl3dv_bookstore', title: 'Bookstore', meta: 'DL3DV-140 · Indoor' },
+    { slug: 'm360_garden', title: 'Garden', meta: 'Mip-NeRF 360 · Zero-shot' },
+    { slug: 'tnt_truck', title: 'Truck', meta: 'Tanks & Temples · Zero-shot' },
+    { slug: 're10k_staircase', title: 'Staircase', meta: 'RealEstate10K · Zero-shot' },
   ];
 
   function initMaskVideos() {
@@ -1430,21 +1436,29 @@
     let currentView = '3';
     let currentBase = 'lq';
 
-    const slides = MASK_SCENES.map(({slug, label}) => {
-      const node = document.createElement('div');
-      node.className = 'mask-overlay-stage';
+    const slides = MASK_SCENES.map(({slug, title, meta}) => {
+      const node = document.createElement('figure');
+      node.className = 'reel-item';
+      const stage = document.createElement('div');
+      stage.className = 'mask-overlay-stage';
       const base = new Image();
       const heat = new Image();
       base.loading = heat.loading = 'lazy';
       base.draggable = heat.draggable = false;
       heat.className = 'mask-heat';
       heat.alt = 'Predicted error map';
-      node.append(base, heat);
+      stage.append(base, heat);
+      const caption = document.createElement('figcaption');
+      const heading = document.createElement('strong');
+      heading.textContent = title;
+      caption.append(heading, meta);
+      node.append(stage, caption);
       track.append(node);
       const thumb = 'assets/masks/' + slug + '_v3/gt_image.webp';
-      return { node, base, heat, slug, name: label, thumb };
+      return { node, base, heat, slug, name: title + ' · ' + meta, thumb };
     });
-    const reel = createSceneReel(byId('mask-reel'), () => 1, (_, label) => {
+    const narrow = matchMedia('(max-width: 760px)');
+    const reel = createSceneReel(byId('mask-reel'), () => narrow.matches ? 1 : 2, (_, label) => {
       byId('mask-current').textContent = label;
     });
 
@@ -1461,6 +1475,8 @@
         slide.base.src = directory(slide) + currentBase + '.webp';
         slide.base.alt = slide.name + (currentBase === 'gt_image' ? ', ground truth' : ', initial 3DGS render');
       });
+      track.style.setProperty('--prev-scene', 'url("' + slides.at(-1).base.src + '")');
+      track.style.setProperty('--next-scene', 'url("' + slides[0].base.src + '")');
     }
     function setViews(view) {
       currentView = view;
@@ -1535,6 +1551,7 @@
       updateInputs();
     }));
     updateOverlay();
+    narrow.addEventListener('change', () => reel.layout());
     reel.layout(slides);
     setViews(currentView);
   }
