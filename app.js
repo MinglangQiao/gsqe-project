@@ -322,9 +322,13 @@
     // Warm just the next scene or spread once playback is well underway.
     track.addEventListener('timeupdate', ({target: video}) => {
       if (video !== group[0]?.video || paused || document.hidden || !group[0].visible) return;
-      if (video.paused || video.duration - video.currentTime > 2.5) return;
       const network = navigator.connection;
-      if (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType)) return;
+      if (video.paused || video.currentTime < 1.25 || network?.saveData || ['slow-2g', '2g'].includes(network?.effectiveType)) return;
+      // Once the hero has fully buffered, the next clip won't compete with it.
+      // On slower connections, only preload under that condition.
+      const buffered = video.buffered;
+      const ready = teaser && buffered.length && buffered.end(buffered.length - 1) >= video.duration - .1;
+      if (!ready && (network?.effectiveType === '3g' || video.duration - video.currentTime > 2.5)) return;
       const next = nextIndex();
       for (const item of items.slice(next, next + group.length)) load(item.video);
     }, true);
