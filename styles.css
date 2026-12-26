@@ -947,6 +947,7 @@ main { counter-reset: section; }
 }
 .epi-time-axis i { font: italic 600 18px/1 var(--serif); }
 .epi-time-axis b {
+  --arrowhead: 7px;
   position: absolute; top: 0; bottom: 0; right: 10px; width: 1.5px;
   background: linear-gradient(currentColor calc(100% - 4px), transparent 0);
 }
@@ -954,12 +955,14 @@ main { counter-reset: section; }
   content: ''; position: absolute; left: 50%; transform: translate(-50%, -50%);
 }
 .epi-time-axis b::before {
-  top: clamp(3px, var(--epi-progress, 0%), calc(100% - 5px));
-  width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  /* Keep the marker on the current row and shrink it before the arrowhead. */
+  top: max(3px, var(--epi-progress, 0%));
+  height: clamp(0px, 2 * (100% - var(--epi-progress, 0%) - var(--arrowhead) - 2px), 6px);
+  aspect-ratio: 1; border-radius: 50%; background: currentColor;
 }
 .epi-time-axis b::after {
   bottom: 0; transform: translateX(-50%); border: 4px solid transparent;
-  border-top: 7px solid currentColor; border-bottom: 0;
+  border-top: var(--arrowhead) solid currentColor; border-bottom: 0;
 }
 .epi-slide:not(.epi-playing) .epi-time-axis, .epi-ours .epi-time-axis { display: none; }
 .epi-trace canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
