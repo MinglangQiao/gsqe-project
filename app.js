@@ -1501,6 +1501,11 @@
         scene: 'Bonsai', label: 'Mip-NeRF 360 · 3v (Bonsai)',
         caption: '<b>Mip-NeRF 360 &middot; 3 Views (Zero-Shot)</b> &mdash; Compare the fine leaves on the bonsai.',
       },
+      {
+        id: 'grid_qe_re10k_3v',
+        scene: 'Patio', label: 'RealEstate10K · 3v (Patio)',
+        caption: '<b>RealEstate10K &middot; 3 Views (Zero-Shot)</b> &mdash; Follow the gazebo post and the paving stones as the camera moves.',
+      },
     ],
   };
 
