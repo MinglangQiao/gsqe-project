@@ -957,12 +957,15 @@ main { counter-reset: section; }
 }
 .epi-slide figcaption span { color: var(--muted); font-weight: 510; }
 .epi-slide .epi-ours figcaption, .epi-slide .epi-ours figcaption span { color: var(--forest); font-weight: 750; }
-.epi-slide img { width: 100%; height: 100%; pointer-events: none; }
 .epi-frame {
   aspect-ratio: 16/9; display: flex; justify-content: center; border-radius: var(--radius-sm);
   overflow: hidden; background: var(--surface);
 }
-.epi-center { position: relative; width: var(--frame-width); }
+/* Share one first-frame preview across all methods while the MP4 loads. */
+.epi-center {
+  position: relative; width: var(--frame-width);
+  background: var(--epi-preview, none) var(--tile-x, 0%) var(--tile-y, 0%) / 300% 200% no-repeat;
+}
 .epi-trace {
   position: relative; aspect-ratio: 3.4/1; margin-top: 6px;
   background: var(--surface);
@@ -1038,7 +1041,7 @@ main { counter-reset: section; }
 }
 
 
-/* The original center views remain visible until a complete frame decodes. */
+/* The first decoded frame replaces the preview in place. */
 .epi-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .epi-center canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .epi-playing .epi-center canvas { display: block; }

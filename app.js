@@ -495,55 +495,55 @@
       [30.72, 57.24, 30.72, 75.49, 38.80], [6.81, 6.79, 7.07, 5.10], 478],
   ];
 
-  // Each source row is a lossless scanline from the original render, before
-  // resizing and MP4 compression. Only draw rows the camera has reached.
+  // The preview, video and lossless strip sheet use the same method order.
+  const epiSlots = {initial: 0, difix: 1, gsfixer: 2, artifactworld: 3, ours: 4, gt: 5};
+  const epiViews = 47;
+
+  // Each method has two consecutive 47-row strips. Only paint newly visited
+  // rows, even when the slider skips a large interval in one event.
   function createEpiTrace(canvas) {
     const ctx = canvas.getContext('2d');
-    let source, target = 0, painted = 0;
+    let source, offset, target = 0, painted = 0;
 
     function render(rows) {
       target = rows;
-      if (!source?.complete || !source.naturalWidth) return;
+      if (!source || rows === painted) return;
       if (rows < painted) {
         ctx.clearRect(0, rows, canvas.width, painted - rows);
-        painted = rows;
+      } else {
+        const delta = rows - painted;
+        ctx.drawImage(source, 0, offset + painted, canvas.width, delta, 0, painted, canvas.width, delta);
       }
-      for (; painted < rows; painted++) {
-        ctx.drawImage(source, 0, painted, canvas.width, 1, 0, painted, canvas.width, 1);
-      }
+      painted = rows;
     }
 
-    function load(path) {
-      const next = source = new Image();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    function bind(sheet, slot) {
+      const start = (slot * 2 + (canvas.dataset.kind === 'blue' ? 1 : 0)) * epiViews;
+      if (sheet === source && offset === start) return;
+      source = sheet;
+      offset = start;
+      canvas.width = sheet.naturalWidth;
+      canvas.height = epiViews;
       painted = 0;
-      next.onload = () => {
-        if (source !== next) return;
-        canvas.width = next.naturalWidth;
-        canvas.height = next.naturalHeight;
-        painted = 0;
-        render(target);
-      };
-      next.src = path + '-' + canvas.dataset.kind + '.png';
+      render(target);
     }
 
-    return {load, render};
+    return {bind, render};
   }
 
   // A single 3 × 2 clip holds the six QF renders at identical camera poses.
   // Play the 47 forward views, hold the finished EPIs, then start a fresh pass.
-  function createEpiPlayer(root) {
-    const tile = {initial: 0, difix: 1, gsfixer: 2, artifactworld: 3, ours: 4, gt: 5};
-    const fps = 12, views = 47;
+  function createEpiPlayer(root, load) {
+    const fps = 12, views = epiViews;
     const slider = byId('epi-seek'), button = byId('epi-play');
     const count = byId('epi-position');
     const video = document.createElement('video');
     video.preload = 'auto';
-    video.muted = video.loop = video.playsInline = true;
+    video.muted = video.playsInline = true;
     video.className = 'epi-source';
     video.setAttribute('aria-hidden', 'true');
     root.append(video);
-    let active = null, visible = false, paused = reducedMotion.matches;
+    let active = null, nearby = false, visible = false, paused = reducedMotion.matches;
     let pending = null, position = 0, holdTimer = 0, scrubPointer = null;
     let download = null, objectUrl = null, requested = null;
     const contexts = [];
@@ -573,22 +573,15 @@
     function draw(seconds = video.currentTime) {
       if (!active?.node.firstElementChild.dataset.method || video.seeking || video.readyState < 2) return;
       if (requested !== null) return;
-      const frame = Math.floor(seconds * fps + .001);
-      // A dropped frame may have taken us into the reverse part of the file.
-      if (frame >= views) {
-        stop();
-        requested = views - 1;
-        seek();
-        return;
-      }
+      const frame = Math.min(views - 1, Math.floor(seconds * fps + .001));
       const w = video.videoWidth / 3, h = video.videoHeight / 2;
-      for (const ctx of contexts) {
+      for (const {ctx, figure} of contexts) {
         const {canvas} = ctx;
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
         }
-        const slot = tile[canvas.closest('figure').dataset.method];
+        const slot = epiSlots[figure.dataset.method];
         ctx.drawImage(video, slot % 3 * w, Math.floor(slot / 3) * h, w, h, 0, 0, w, h);
       }
       indicate(frame);
@@ -600,7 +593,9 @@
       if (pending !== null || video.paused || !visible) return;
       const paint = (_, info) => {
         pending = null;
-        draw(info?.mediaTime);
+        // The animation-frame fallback may run much faster than 12 fps.
+        const time = info?.mediaTime ?? video.currentTime;
+        if (Math.floor(time * fps + .001) !== position) draw(time);
         next();
       };
       pending = video.requestVideoFrameCallback
@@ -620,11 +615,15 @@
     function sync() {
       button.setAttribute('aria-label', paused ? 'Play camera path' : 'Pause camera path');
       button.classList.toggle('paused', paused);
-      if (!visible || document.hidden || !active) return stop();
-      if (download) return stop();
+      if (!active || document.hidden || (!nearby && !visible)) return stop();
       if (!video.hasAttribute('src')) {
-        video.src = videoPath('assets/epi/' + active.id + '/views.mp4');
+        load(active);
+        const connection = navigator.connection;
+        const light = compactScreen.matches || connection?.saveData ||
+          (connection?.downlink > 0 && connection.downlink < 6);
+        video.src = (light ? 'assets/mobile/' : 'assets/') + 'epi/' + active.id + '/views.mp4?v=47';
       }
+      if (!visible || download) return stop();
       if (paused || scrubPointer !== null || requested !== null || video.seeking) return stop();
       if (position === views - 1) return holdLastView();
       video.play().catch(error => {
@@ -650,14 +649,14 @@
         active.node.classList.remove('epi-playing');
         for (const trace of active.traces) trace.render(0);
       }
-      for (const ctx of contexts) ctx.canvas.remove();
+      for (const {ctx} of contexts) ctx.canvas.remove();
       active = item;
       contexts.length = 0;
       for (const box of active.node.querySelectorAll('.epi-center')) {
         const canvas = document.createElement('canvas');
         canvas.setAttribute('aria-hidden', 'true');
-        box.querySelector('img').after(canvas);
-        contexts.push(canvas.getContext('2d', {alpha: false}));
+        box.prepend(canvas);
+        contexts.push({ctx: canvas.getContext('2d', {alpha: false}), figure: box.closest('figure')});
       }
       root.classList.remove('epi-unavailable');
       indicate(0);
@@ -666,7 +665,7 @@
 
     function seek() {
       if (requested === null || download) return;
-      if (video.hasAttribute('src') && !video.readyState) return;
+      if (!video.readyState) return;
       const seconds = (requested + .01) / fps;
       if (objectUrl || (video.seekable.length && video.seekable.end(0) >= seconds)) {
         requested = null;
@@ -676,7 +675,7 @@
       // Some static servers stream MP4 without byte ranges. A local Blob lets
       // the same slider seek exactly, without interrupting normal streaming.
       const controller = download = new AbortController();
-      fetch(video.getAttribute('src') || videoPath('assets/epi/' + active.id + '/views.mp4'), {signal: controller.signal})
+      fetch(video.src, {signal: controller.signal})
         .then(response => {
           if (!response.ok) throw new Error(response.status);
           return response.blob();
@@ -702,6 +701,9 @@
       if (!paused && !holdTimer) sync();
     });
     video.addEventListener('playing', next);
+    // A busy decoder can miss the final frame callback. Always finish the
+    // 47th row and hold it before explicitly seeking to the first frame.
+    video.addEventListener('ended', () => draw());
     video.addEventListener('error', () => {
       stop();
       active.node.classList.remove('epi-playing');
@@ -730,10 +732,19 @@
     button.addEventListener('click', () => { paused = !paused; sync(); });
     document.addEventListener('visibilitychange', sync);
     reducedMotion.addEventListener('change', () => { paused = reducedMotion.matches; sync(); });
+    // Warm only the selected scene shortly before it scrolls into view.
+    // The playback clock still runs only when the reel is visible.
+    const rail = root.querySelector('.reel-window');
+    if (!navigator.connection?.saveData) {
+      new IntersectionObserver(([entry]) => {
+        nearby = entry.isIntersecting;
+        sync();
+      }, {rootMargin: '420px 0px'}).observe(rail);
+    }
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       sync();
-    }).observe(root.querySelector('.reel-window'));
+    }).observe(rail);
     return {select, draw};
   }
 
@@ -742,7 +753,7 @@
     const root = document.querySelector('.epi-reel');
     const rail = root.querySelector('.reel-window');
     const buttons = [...root.querySelectorAll('[data-epi]')];
-    const player = createEpiPlayer(root);
+    const player = createEpiPlayer(root, load);
     let baseline = buttons.findIndex(b => b.classList.contains('active'));
 
     function updateColumn(item, column, key, label, score) {
@@ -756,29 +767,35 @@
         value.textContent = '(' + score.toFixed(2) + ')';
         caption.append(value);
       }
-      const path = 'assets/epi/' + item.id + '/' + key;
-      fig.querySelector('img').src = path + '-view.png';
-      item.traces[2 * column].load(path);
-      item.traces[2 * column + 1].load(path);
+      const slot = epiSlots[key];
+      fig.style.setProperty('--tile-x', (slot % 3) * 50 + '%');
+      fig.style.setProperty('--tile-y', Math.floor(slot / 3) * 100 + '%');
     }
+
+    function bindTraces(item) {
+      for (const [i, fig] of Array.from(item.node.children).entries()) {
+        const slot = epiSlots[fig.dataset.method];
+        item.traces[2 * i].bind(item.sheet, slot);
+        item.traces[2 * i + 1].bind(item.sheet, slot);
+      }
+    }
+
     function load(item) {
       updateColumn(item, 0, 'initial', 'Initial 3DGS', item.scores[4]);
       updateColumn(item, 1, buttons[baseline].dataset.epi, buttons[baseline].textContent, item.scores[baseline]);
       updateColumn(item, 2, 'ours', 'Ours', item.scores[3]);
       updateColumn(item, 3, 'gt', 'Ground truth');
+      if (!item.sheet) {
+        const base = 'assets/epi/' + item.id;
+        item.node.style.setProperty('--epi-preview', 'url(' + base + '/preview.webp)');
+        item.sheet = new Image();
+        item.sheet.onload = () => bindTraces(item);
+        item.sheet.src = base + '/traces.webp';
+      } else if (item.sheet.complete && item.sheet.naturalWidth) {
+        bindTraces(item);
+      }
     }
 
-    // Load only the current spread and slides close to entering the viewport.
-    const nearby = new IntersectionObserver(entries => {
-      for (const e of entries) {
-        const item = items.find(s => s.node === e.target);
-        item.nearby = e.isIntersecting;
-        if (item.nearby) {
-          load(item);
-          if (!item.node.inert) player.draw();
-        }
-      }
-    }, {rootMargin: '240px'});
     const items = epiScenes.map(([id, name, hint, markers, scores, height]) => {
       const node = document.createElement('div');
       node.className = 'epi-slide';
@@ -793,8 +810,7 @@
         if (i === 2) figure.className = 'epi-ours';
         figure.innerHTML = `
           <figcaption></figcaption>
-          <div class="epi-frame"><div class="epi-center">
-            <img data-kind="view" alt="Camera view with orange and blue scanlines">
+          <div class="epi-frame"><div class="epi-center" role="img" aria-label="Camera view with orange and blue scanlines">
             <i class="epi-line epi-orange"></i><i class="epi-line epi-blue"></i>
           </div></div>
           <div class="epi-trace epi-orange"><canvas data-kind="orange" role="img" aria-label="Orange scanline accumulated across views"></canvas></div>
@@ -812,7 +828,6 @@
         node.append(figure);
       }
       rail.append(node);
-      nearby.observe(node);
       const traces = [...node.querySelectorAll('.epi-trace canvas')].map(createEpiTrace);
       const axisLabels = node.querySelectorAll('.epi-time-axis span');
       return { node, name, id, hint, scores, traces, axisLabels };
@@ -830,7 +845,7 @@
         b.classList.toggle('active', j === i);
         b.setAttribute('aria-pressed', j === i);
       });
-      items.filter(item => item.nearby).forEach(load);
+      load(items.find(item => !item.node.inert));
       player.draw();
     }));
   }
