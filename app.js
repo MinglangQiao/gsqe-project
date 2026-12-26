@@ -525,7 +525,7 @@
     video.setAttribute('aria-hidden', 'true');
     root.append(video);
     let active = null, visible = false, paused = reducedMotion.matches;
-    let pending = null, position = 0, holdTimer = 0;
+    let pending = null, position = 0, holdTimer = 0, scrubPointer = null;
     let download = null, objectUrl = null, requested = null;
     const contexts = [];
 
@@ -539,7 +539,7 @@
     }
 
     function holdLastView() {
-      if (paused || !visible || document.hidden || holdTimer) return;
+      if (paused || scrubPointer !== null || !visible || document.hidden || holdTimer) return;
       stop();
       holdTimer = setTimeout(() => {
         holdTimer = 0;
@@ -603,7 +603,7 @@
       if (!video.hasAttribute('src')) {
         video.src = 'assets/epi/' + active.id + '/views.mp4';
       }
-      if (paused || requested !== null || video.seeking) return stop();
+      if (paused || scrubPointer !== null || requested !== null || video.seeking) return stop();
       if (position === views - 1) return holdLastView();
       video.play().catch(error => {
         if (error.name !== 'NotAllowedError') return;
@@ -685,8 +685,22 @@
       active.node.classList.remove('epi-playing');
       root.classList.add('epi-unavailable');
     });
+    // Scrubbing suspends the loop only while the pointer is down.
+    // Keep an explicit pause independent of seeking or changing scenes.
+    slider.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      scrubPointer = event.pointerId;
+      stop();
+    });
+    function endScrub(event) {
+      if (scrubPointer === null || (event.type !== 'blur' && event.pointerId !== scrubPointer)) return;
+      scrubPointer = null;
+      sync();
+    }
+    window.addEventListener('pointerup', endScrub);
+    window.addEventListener('pointercancel', endScrub);
+    window.addEventListener('blur', endScrub);
     slider.addEventListener('input', () => {
-      paused = true;
       requested = slider.valueAsNumber;
       sync();
       seek();
