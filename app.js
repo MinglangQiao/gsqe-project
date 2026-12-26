@@ -281,8 +281,8 @@
 
   // The thumbnail picker and the reel share frame-accurate comparison
   // rendering, but have independent playback and gesture state.
-  function createSplitPlayer(track, reel = null) {
-    const teaser = !reel;
+  function createSplitPlayer(track, {go, teaser = false}) {
+    const surface = teaser ? track : track.parentElement;
     let items = [], group = [], paused = reducedMotion.matches;
     let sweepFrame = 0, sweepStart = 0;
 
@@ -297,8 +297,7 @@
       video.src = videoPath(video.dataset.src);
     }
 
-    // Only the hero loops in place. A spread plays once, including both
-    // clips on desktop, then moves by a full spread with no hold timer.
+    // The hero advances one scene at a time, the reel by a full spread.
     function showGroup(index, count) {
       if (group[0] === items[index] && group.length === count) return;
       group = items.slice(index, index + count);
@@ -308,33 +307,31 @@
       updatePlayback();
     }
     function nextIndex() {
-      const end = reel.index + group.length;
+      const end = items.indexOf(group[0]) + group.length;
       return end >= items.length ? 0 : Math.min(end, items.length - group.length);
     }
     function advance() {
       if (paused || document.hidden || !group.some(item => item.visible)) return;
       if (!group.every(({video}) => video.ended || video.error)) return;
-      if (!group.some(({video}) => video.ended) || track.parentElement.matches(':active, .dragging')) return;
-      reel.go(nextIndex(), false);
+      if (!group.some(({video}) => video.ended) || surface.matches(':active, .dragging')) return;
+      go(nextIndex(), false);
     }
-    if (reel) {
-      track.addEventListener('ended', advance, true);
-      track.addEventListener('error', advance, true);
-      track.parentElement.addEventListener('lostpointercapture', advance);
-      // Warm just the next spread once the current one is well underway.
-      track.addEventListener('timeupdate', ({target: video}) => {
-        if (video !== group[0]?.video || paused || document.hidden || !group[0].visible) return;
-        if (video.paused || video.duration - video.currentTime > 2.5) return;
-        const network = navigator.connection;
-        if (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType)) return;
-        const next = nextIndex();
-        for (const item of items.slice(next, next + group.length)) load(item.video);
-      }, true);
-    }
+    track.addEventListener('ended', advance, true);
+    track.addEventListener('error', advance, true);
+    surface.addEventListener('lostpointercapture', advance);
+    // Warm just the next scene or spread once playback is well underway.
+    track.addEventListener('timeupdate', ({target: video}) => {
+      if (video !== group[0]?.video || paused || document.hidden || !group[0].visible) return;
+      if (video.paused || video.duration - video.currentTime > 2.5) return;
+      const network = navigator.connection;
+      if (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType)) return;
+      const next = nextIndex();
+      for (const item of items.slice(next, next + group.length)) load(item.video);
+    }, true);
 
     function sync(item) {
       const v = item.video;
-      if (!item.visible || item.node.inert || document.hidden || v.ended) { v.pause(); return; }
+      if (!item.visible || item.node.hidden || item.node.inert || document.hidden || v.ended) { v.pause(); return; }
       if (!v.hasAttribute('src')) {
         if (!teaser && (!v.isConnected || deferDuringScroll(() => sync(item)))) return;
         load(v);
@@ -365,11 +362,11 @@
       sweepFrame = requestAnimationFrame(sweep);
     }
     function updatePlayback() {
-      if (reel) advance();
+      advance();
       items.forEach(sync);
       if (teaser) {
         track.classList.toggle('paused', paused);
-        byId('teaser-status').textContent = items[0].name + (paused ? ', paused' : ', playing');
+        byId('teaser-status').textContent = group[0].name + (paused ? ', paused' : ', playing');
       }
       const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
       if (active && !sweepFrame) {
@@ -425,11 +422,7 @@
       const id = 'split_' + mode + '_' + key;
       let position = 50, fit = 1;
       let resumeAt = 0, heldPosition = 50;
-      if (teaser) {
-        video.id = 'teaser-video';
-        node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
-      }
-      video.loop = teaser;
+      if (teaser) node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -513,7 +506,6 @@
       }
       track.replaceChildren();
       items = scenes.map(scene => makeScene(mode, scene));
-      if (teaser) updatePlayback();
       return items;
     }
     document.addEventListener('visibilitychange', updatePlayback);
@@ -525,14 +517,28 @@
   }
 
   function initTeaser() {
-    const {setScenes} = createSplitPlayer(byId('teaser-track'));
+    const track = byId('teaser-track');
+    const {setScenes, showGroup} = createSplitPlayer(track, {go: choose, teaser: true});
+    const items = setScenes('qf', SCENES.qf);
     const strip = document.querySelector('.teaser-thumbs');
     let current = -1;
     function choose(i) {
       if (current === i) return;
+      const previous = items[current];
+      const keepFocus = previous?.node.contains(document.activeElement);
+      if (previous) {
+        previous.video.removeAttribute('id');
+        previous.video.pause();
+        previous.video.currentTime = 0;
+      }
       current = i;
-      buttons.forEach((button, j) => button.setAttribute('aria-pressed', i === j));
-      setScenes('qf', [SCENES.qf[i]]);
+      items.forEach(({node}, j) => {
+        node.hidden = i !== j;
+        buttons[j].setAttribute('aria-pressed', i === j);
+      });
+      items[i].video.id = 'teaser-video';
+      showGroup(i, 1);
+      if (keepFocus) items[i].node.querySelector('.split-divider').focus({preventScroll: true});
     }
     const buttons = SCENES.qf.map(([key, name, meta], i) => {
       const button = document.createElement('button');
