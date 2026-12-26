@@ -135,7 +135,7 @@
   // Native snapping handles touch and trackpads. Mouse drags use the same scene positions.
   function createSceneReel(root, count, onChange) {
     const rail = root.querySelector('.reel-window');
-    const dots = root.querySelector('.reel-dots');
+    const dots = root.querySelector('.reel-dots, .reel-thumbs');
     let items = [], index = 0, drag = null;
     const last = () => items.length - count();
     const stride = () => (rail.scrollWidth - rail.clientWidth) / Math.max(1, last());
@@ -162,6 +162,14 @@
         dot.type = 'button';
         dot.title = items.slice(i, i + count()).map(x => x.name).join(' and ');
         dot.setAttribute('aria-label', 'Show ' + dot.title);
+        if (item.thumb) {
+          const img = new Image();
+          img.alt = '';
+          img.draggable = false;
+          img.loading = 'lazy';
+          img.src = item.thumb;
+          dot.append(img);
+        }
         dot.addEventListener('click', () => go(i));
         dots.append(dot);
       });
@@ -1371,12 +1379,10 @@
       const next = (index + clips.length) % clips.length;
       if (next === current) return;
       current = next;
-      clips.forEach((button, i) => {
-        button.classList.toggle('active', i === current);
-        button.setAttribute('aria-pressed', i === current);
-      });
+      clips.forEach((button, i) => button.setAttribute('aria-pressed', i === current));
       const button = clips[current];
-      video.setAttribute('aria-label', button.textContent + ' · 3DGS input, predicted and ground-truth error maps');
+      byId('mask-clip-name').textContent = button.title;
+      video.setAttribute('aria-label', button.title + ' · 3DGS input, predicted and ground-truth error maps');
       video.dataset.src = 'assets/videos/mask_trajectory_' + button.dataset.maskClip + '_v3.mp4?v=2';
       video.removeAttribute('src');
       video.load();
@@ -1420,9 +1426,9 @@
     const track = byId('mask-track');
     const viewBtns = [...document.querySelectorAll('[data-mask-view]')];
     const opSlider = byId('mask-opacity-slider');
-    const underBtn = byId('mask-underlay-btn');
+    const baseBtns = [...document.querySelectorAll('[data-mask-base]')];
     let currentView = '3';
-    let showGtUnderlay = false;
+    let currentBase = 'lq';
 
     const slides = MASK_SCENES.map(({slug, label}) => {
       const node = document.createElement('div');
@@ -1435,7 +1441,8 @@
       heat.alt = 'Predicted error map';
       node.append(base, heat);
       track.append(node);
-      return { node, base, heat, slug, name: label };
+      const thumb = 'assets/masks/' + slug + '_v3/gt_image.webp';
+      return { node, base, heat, slug, name: label, thumb };
     });
     const reel = createSceneReel(byId('mask-reel'), () => 1, (_, label) => {
       byId('mask-current').textContent = label;
@@ -1447,18 +1454,13 @@
     function updateOverlay() {
       const pct = opSlider.valueAsNumber;
       track.style.setProperty('--overlay-opacity', pct / 100);
-      byId('mask-overlay-badge').textContent =
-        (showGtUnderlay ? 'GT image' : 'Input 3DGS') + ' · ' + pct + '% overlay';
+      byId('mask-opacity-value').textContent = pct + '%';
     }
     function updateInputs() {
-      const file = showGtUnderlay ? 'gt_image.webp' : 'lq.webp';
       slides.forEach(slide => {
-        slide.base.src = directory(slide) + file;
-        slide.base.alt = slide.name + (showGtUnderlay ? ', ground truth' : ', initial 3DGS render');
+        slide.base.src = directory(slide) + currentBase + '.webp';
+        slide.base.alt = slide.name + (currentBase === 'gt_image' ? ', ground truth' : ', initial 3DGS render');
       });
-      track.style.setProperty('--prev-scene', 'url("' + slides.at(-1).base.src + '")');
-      track.style.setProperty('--next-scene', 'url("' + slides[0].base.src + '")');
-      updateOverlay();
     }
     function setViews(view) {
       currentView = view;
@@ -1520,16 +1522,19 @@
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       syncSweep();
-    }).observe(opSlider.closest('.mask-overlay-card'));
+    }).observe(track.parentElement);
     document.addEventListener('visibilitychange', syncSweep);
     reducedMotion.addEventListener('change', syncSweep);
 
-    underBtn.addEventListener('click', () => {
-      showGtUnderlay = !showGtUnderlay;
-      underBtn.setAttribute('aria-pressed', showGtUnderlay);
-      underBtn.textContent = showGtUnderlay ? 'Show Input LQ' : 'Show GT Image';
+    baseBtns.forEach(button => button.addEventListener('click', () => {
+      currentBase = button.dataset.maskBase;
+      baseBtns.forEach(btn => {
+        btn.classList.toggle('active', btn === button);
+        btn.setAttribute('aria-pressed', btn === button);
+      });
       updateInputs();
-    });
+    }));
+    updateOverlay();
     reel.layout(slides);
     setViews(currentView);
   }
