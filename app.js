@@ -108,13 +108,16 @@
   function mediaControls(video, button, area = video, preview) {
     let paused = reducedMotion.matches;
     let visible = false;
+    function source(path) {
+      const network = navigator.connection;
+      const light = preview && (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType));
+      return light ? path.replace('assets/', 'assets/mobile/') : videoPath(path);
+    }
     function warm() {
       if (document.hidden || !video.dataset.src || video.hasAttribute('src')) return;
       preview?.();
-      const network = navigator.connection;
-      const light = preview && (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType));
       video.preload = 'auto';
-      video.src = light ? video.dataset.src.replace('assets/', 'assets/mobile/') : videoPath(video.dataset.src);
+      video.src = source(video.dataset.src);
     }
     function sync() {
       if (visible && !document.hidden && video.dataset.src && !video.hasAttribute('src')) {
@@ -135,7 +138,7 @@
       visible = entry.isIntersecting;
       sync();
     }).observe(area);
-    return { toggle, sync, warm };
+    return { toggle, sync, warm, source, get paused() { return paused; } };
   }
 
   // Each pair of renders lives in one stream. Paint on decoded frames, not on a timer.
@@ -1569,9 +1572,32 @@
     initGridTiles(video, preview);
     const player = mediaControls(video, null, wrap, warmPreview);
 
-    function warmPreview() {
-      if (!preview.hasAttribute('src')) preview.src = 'assets/videos/grid-previews/' + currentItem.id + '.webp';
+    function relativeItem(delta) {
+      const list = GRID_CATALOG[currentTab];
+      return list[(list.indexOf(currentItem) + delta + list.length) % list.length];
     }
+    const clipPath = item => 'assets/videos/' + item.id + '.mp4?v=4';
+    const stillPath = item => 'assets/videos/grid-previews/' + item.id + '.webp';
+    function warmPreview() {
+      if (!preview.hasAttribute('src')) preview.src = stillPath(currentItem);
+    }
+
+    // Keep one scene ahead, without competing with the current comparison.
+    const nextPreview = new Image();
+    const nextClip = document.createElement('video');
+    nextClip.preload = 'auto';
+    function warmNext() {
+      if (video.paused || video.seeking || document.hidden || video.currentTime < 1.25) return;
+      const network = navigator.connection;
+      if (network?.saveData || ['slow-2g', '2g'].includes(network?.effectiveType)) return;
+      const next = relativeItem(1);
+      if (nextPreview.getAttribute('src') !== stillPath(next)) nextPreview.src = stillPath(next);
+      const ranges = video.buffered;
+      if (!ranges.length || ranges.end(ranges.length - 1) < video.duration - .1) return;
+      const path = player.source(clipPath(next));
+      if (nextClip.getAttribute('src') !== path) nextClip.src = path;
+    }
+
     function loadGrid(item) {
       if (currentItem === item) return;
       const switching = !!currentItem;
@@ -1580,7 +1606,7 @@
       wrap.style.setProperty('--tile-ratio', bonsai ? '3 / 2' : '16 / 9');
       wrap.style.setProperty('--grid-ratio', bonsai ? '2050 / 766' : '2082 / 670');
       caption.innerHTML = item.caption;
-      video.dataset.src = 'assets/videos/' + item.id + '.mp4?v=4';
+      video.dataset.src = clipPath(item);
       if (switching) {
         preview.hidden = true;
         preview.removeAttribute('src');
@@ -1629,14 +1655,18 @@
       });
     });
 
-    bindVideoGestures(video, player, delta => {
-      const list = GRID_CATALOG[currentTab];
-      const next = list.indexOf(currentItem) + delta;
-      loadGrid(list[(next + list.length) % list.length]);
-    });
+    function advance() {
+      if (video.ended && !player.paused && !scrubbing && !video.matches(':active')) {
+        loadGrid(relativeItem(1));
+      }
+    }
+    bindVideoGestures(video, player, delta => loadGrid(relativeItem(delta)));
+    video.addEventListener('ended', advance);
+    video.addEventListener('lostpointercapture', advance);
+    video.addEventListener('timeupdate', warmNext);
     scrub.addEventListener('pointerdown', () => { scrubbing = true; });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      scrub.addEventListener(event, () => { scrubbing = false; });
+      scrub.addEventListener(event, () => { scrubbing = false; advance(); });
     }
     scrub.addEventListener('input', () => {
       if (video.duration) video.currentTime = (scrub.valueAsNumber / 1000) * video.duration;
