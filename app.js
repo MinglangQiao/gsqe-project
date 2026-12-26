@@ -11,6 +11,17 @@
     return compactScreen.matches ? path.replace('assets/', 'assets/mobile/') : path;
   }
 
+  // A smooth jump to Method crosses several large demos. Let the page
+  // settle before starting a new download, then recheck actual visibility.
+  let lastScroll = -Infinity;
+  window.addEventListener('scroll', () => { lastScroll = performance.now(); }, {passive: true});
+  function deferDuringScroll(recheck) {
+    const remaining = 140 - (performance.now() - lastScroll);
+    if (remaining <= 0) return false;
+    setTimeout(recheck, remaining + 10);
+    return true;
+  }
+
   // Keep the active section visible in the horizontally scrollable mobile nav.
   function initNavigation() {
     const nav = document.querySelector('.site-header nav');
@@ -61,9 +72,10 @@
     let paused = reducedMotion.matches;
     let visible = false;
     function sync() {
-      if (visible && video.dataset.src && !video.hasAttribute('src')) {
-        video.src = videoPath(video.dataset.src);
+      if (visible && !document.hidden && video.dataset.src && !video.hasAttribute('src')) {
+        if (deferDuringScroll(sync)) return;
         video.preload = 'auto';
+        video.src = videoPath(video.dataset.src);
       }
       if (button) button.textContent = paused ? 'Play' : 'Pause';
       else video.setAttribute('aria-label', (paused ? 'Play' : 'Pause') + ' ' + (video.dataset.label || 'method comparison video'));
@@ -238,6 +250,7 @@
       const v = item.video;
       if (!item.visible || document.hidden) { v.pause(); return; }
       if (!v.hasAttribute('src')) {
+        if (!teaser && (!v.isConnected || deferDuringScroll(() => sync(item)))) return;
         v.preload = 'auto';
         v.src = videoPath(v.dataset.src);
       }
@@ -1250,26 +1263,60 @@
     const video = byId('story-video');
     const seek = byId('story-seek');
     const input = byId('story-input');
-    const contexts = [...document.querySelectorAll('.stages canvas')].map(c => c.getContext('2d'));
-    const player = mediaControls(video, byId('story-toggle'), document.querySelector('.stages'));
-    let original = false;
-    function paint() {
-      if (video.readyState < 2) return;
-      // Clockwise from upper left: mask, enhanced view, original, refined render.
+    const stages = document.querySelector('.stages');
+    const contexts = [...stages.querySelectorAll('canvas')].map(c => c.getContext('2d'));
+    const counter = byId('story-frame');
+    const preview = new Image();
+    let original = false, lastSource, lastFrame, lastMode;
+
+    function paint(time) {
+      const source = video.readyState >= 2 ? video : preview;
+      const w = (source === video ? video.videoWidth : preview.naturalWidth) / 2;
+      const h = (source === video ? video.videoHeight : preview.naturalHeight) / 2;
+      if (!w || !h || video.seeking) return;
+      const frame = source === preview ? 0 : Math.min(46, Math.floor((time ?? video.currentTime) * 10 + .001));
+      if (source === lastSource && frame === lastFrame && original === lastMode) return;
+      lastSource = source;
+      lastFrame = frame;
+      lastMode = original;
+      // The preview and both MP4 sizes have the same 2 × 2 layout.
       contexts.forEach((ctx, i) => {
         const tile = original ? 3 : i;
-        ctx.drawImage(video, tile % 2 * 640, Math.floor(tile / 2) * 360, 640, 360, 0, 0, 640, 360);
+        const {canvas} = ctx;
+        if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+        ctx.drawImage(source, tile % 2 * w, Math.floor(tile / 2) * h, w, h, 0, 0, w, h);
       });
-      const frame = Math.min(46, Math.floor(video.currentTime * 10 + 0.001));
       seek.value = frame;
-      byId('story-frame').value = String(frame + 1).padStart(2, '0') + ' / 47';
+      counter.value = String(frame + 1).padStart(2, '0') + ' / 47';
     }
+
+    // Fetch one small first frame and prime the decoder. Playback itself
+    // remains controlled by visibility, the pause button and reduced motion.
+    function warm() {
+      if (document.hidden || video.hasAttribute('src')) return;
+      preview.onload = () => paint();
+      preview.src = 'assets/videos/glass-stages.webp';
+      const network = navigator.connection;
+      const light = compactScreen.matches || network?.saveData ||
+        ['slow-2g', '2g', '3g'].includes(network?.effectiveType);
+      video.preload = 'auto';
+      video.src = light ? video.dataset.src.replace('assets/', 'assets/mobile/') : video.dataset.src;
+    }
+
     onFrames(video, paint);
+    document.querySelector('nav a[href="#method"]').addEventListener('click', warm);
+    const approach = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      warm();
+      approach.disconnect();
+    }, {rootMargin: navigator.connection?.saveData ? '0px' : '460px 0px'});
+    approach.observe(stages);
+    const player = mediaControls(video, byId('story-toggle'), stages);
     input.addEventListener('click', () => {
       original = !original;
       input.textContent = original ? 'Show stages' : 'Show input';
       input.setAttribute('aria-pressed', original);
-      document.querySelector('.stages').classList.toggle('original', original);
+      stages.classList.toggle('original', original);
       paint();
     });
     seek.addEventListener('input', () => {
