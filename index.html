@@ -16,10 +16,10 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-epi-marker-31">
+  <link rel="stylesheet" href="styles.css?v=fvd-mobile-32">
   <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-epi-time-30"></script>
+  <script defer src="app.js?v=fvd-mobile-32"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -33,6 +33,7 @@
       <nav aria-label="Project sections">
         <a href="#explorer">Demos</a>
         <a href="#insights">Insights</a>
+        <a href="#method">Method</a>
         <a href="#comparisons">Comparisons</a>
         <a href="#consistency">Consistency</a>
         <a href="#mask-demo">Error Mask</a>
@@ -71,7 +72,7 @@
         <span><sup>4</sup> Xiamen University of Technology</span>
         <span><sup>5</sup> Huaqiao University</span>
       </div>
-      <p class="hero-lede">FVD-Enhancer uses error maps to repair distorted regions in sparse views while preserving sharp details and keeping the Gaussian count fixed.</p>
+      <p class="hero-lede">FVD-Enhancer repairs artifacts in sparse-view 3DGS renders while preserving fine details and the original Gaussian count.</p>
 
       <div class="hero-links">
         <a class="button button-primary" href="#explorer">Video demos <span aria-hidden="true">&darr;</span></a>
@@ -82,6 +83,7 @@
       <div class="teaser-card" role="region" aria-label="Before and after 3DGS fine-tuning">
         <div class="teaser-frame" id="teaser-track"></div>
         <div class="teaser-thumbs scene-thumbs" role="group" aria-label="Choose a scene"></div>
+        <p class="teaser-caption">Rendered views after 3DGS fine-tuning <b>(QF)</b></p>
         <span class="visually-hidden" id="teaser-help">Drag to compare, or use arrow keys. Click the video or press Space to pause or play.</span>
         <span class="visually-hidden" id="teaser-status" aria-live="polite"></span>
       </div>
@@ -116,7 +118,7 @@
             <video muted loop playsinline preload="none" aria-hidden="true"></video>
             <canvas aria-hidden="true"></canvas>
             <canvas class="enhanced" aria-hidden="true"></canvas>
-            <span class="clip-tag left">3DGS</span>
+            <span class="clip-tag left">Initial 3DGS</span>
             <span class="clip-tag right">Ours</span>
             <div class="split-divider" role="slider" aria-keyshortcuts="Space Enter" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
               <span class="split-handle"></span>
@@ -213,7 +215,7 @@
         <div class="panel-top">
           <div>
             <span class="eyebrow">Observation 2 · Detail loss</span>
-            <h3 id="patch-heading">Sharper patches are more likely to lose quality.</h3>
+            <h3 id="patch-heading">Patches with higher initial PSNR are more likely to lose quality.</h3>
           </div>
           <div class="segmented patch-methods" role="group" aria-label="Enhancement method">
             <button type="button" class="seg-btn active" aria-pressed="true">GSFixer</button>
@@ -239,12 +241,12 @@
         </div>
         <div class="hq-summary" id="hq-summary">
           <div class="hq-intro">
-            <h4 id="hq-heading">How often do sharp patches lose quality?</h4>
-            <p>Share of high-quality patches whose PSNR drops after enhancement on 50 DL3DV‑140 scenes.</p>
+            <h4 id="hq-heading">How often do high-quality patches lose PSNR?</h4>
+            <p>We group patches by their initial grayscale error across 50 DL3DV‑140 scenes.</p>
             <div class="segmented hq-views" role="group" aria-label="Number of input views">
-              <button type="button" class="seg-btn" data-hq-views="3" aria-pressed="false">3 views</button>
+              <button type="button" class="seg-btn active" data-hq-views="3" aria-pressed="true">3 views</button>
               <button type="button" class="seg-btn" data-hq-views="6" aria-pressed="false">6 views</button>
-              <button type="button" class="seg-btn active" data-hq-views="9" aria-pressed="true">9 views</button>
+              <button type="button" class="seg-btn" data-hq-views="9" aria-pressed="false">9 views</button>
             </div>
           </div>
           <table aria-labelledby="hq-heading hq-setting" aria-describedby="hq-domain">
@@ -259,11 +261,11 @@
       </section>
 
 
-      <div class="interactive-panel pipeline-panel">
+      <section id="method" class="interactive-panel pipeline-panel" aria-labelledby="method-heading">
         <div class="panel-top">
           <div>
             <span class="eyebrow">Method · Glass entrance</span>
-            <h3>One entrance, three stages</h3>
+            <h3 id="method-heading">One entrance, three stages</h3>
           </div>
           <div class="toolbar-actions">
             <button id="story-input" class="pill-btn" type="button" aria-pressed="false">Show input</button>
@@ -278,15 +280,15 @@
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Enhanced novel view before 3D fine-tuning"></canvas>
-            <figcaption><h4><span>02</span> Repair the video</h4><p>Few-step diffusion restores the door frames while making smaller changes to clear areas.</p></figcaption>
+            <figcaption><h4><span>02</span> Repair video (QE)</h4><p>Differential diffusion makes stronger corrections to distorted door frames and lighter edits to clear areas.</p></figcaption>
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Novel view rendered from the refined 3D Gaussians"></canvas>
-            <figcaption><h4><span>03</span> Refine the 3D scene</h4><p>The model moves redundant Gaussians to fill gaps without increasing their total number.</p></figcaption>
+            <figcaption><h4><span>03</span> Refine 3DGS (QF)</h4><p>The enhanced video guides 3DGS fine-tuning. We move redundant Gaussians to fill gaps.</p></figcaption>
           </figure>
         </div>
         <label class="story-timeline">Camera path <input id="story-seek" type="range" min="0" max="46" value="0" aria-label="Camera position"><output id="story-frame">01 / 47</output></label>
-      </div>
+      </section>
     </section>
 
 
@@ -307,10 +309,11 @@
 
       <figure class="grid-video-card">
         <div class="grid-video-wrap">
+          <div class="grid-tiles" role="group" aria-label="Synchronized methods"></div>
           <video id="grid-video" tabindex="0" role="button" aria-keyshortcuts="Space Enter" muted loop playsinline preload="none"></video>
         </div>
         <figcaption class="grid-video-footer">
-          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Sharper, temporally consistent novel views.</div>
+          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views (QE)</b> &mdash; Sharper, temporally consistent novel views.</div>
           <div class="timeline-wrap">
             <input id="grid-scrub" type="range" min="0" max="1000" value="0" aria-label="Seek multi-method comparison video">
           </div>
@@ -343,7 +346,10 @@
       </div>
       <div class="interactive-panel epi-reel" role="region" aria-roledescription="carousel" aria-labelledby="consistency-heading">
         <div class="panel-top">
-          <h3 id="epi-scene" aria-live="polite"></h3>
+          <div class="epi-heading">
+            <h3 id="epi-scene" aria-live="polite"></h3>
+            <span class="epi-metric" aria-label="MEt3R times 100, lower is better">MEt3R × 100 ↓</span>
+          </div>
           <div class="segmented" role="group" aria-label="Comparison method">
             <button type="button" class="seg-btn" data-epi="difix" aria-pressed="false">Difix3D</button>
             <button type="button" class="seg-btn active" data-epi="gsfixer" aria-pressed="true">GSFixer</button>
@@ -356,10 +362,7 @@
           <input id="epi-seek" type="range" min="0" max="46" step="1" value="0" aria-label="Camera frame">
           <span id="epi-position">Frame 01 / 47 · 0.00 s</span>
         </div>
-        <div class="epi-foot">
-          <p id="epi-caption"></p>
-          <span>MEt3R × 100 · lower is better</span>
-        </div>
+        <p class="epi-foot" id="epi-caption"></p>
         <div class="epi-nav">
           <button type="button" class="reel-arrow prev" aria-label="Previous scene"></button>
           <div class="reel-dots" role="group" aria-label="Choose a scene"></div>

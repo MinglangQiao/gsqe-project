@@ -3,6 +3,13 @@
   'use strict';
   const byId = id => document.getElementById(id);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const compactScreen = matchMedia('(max-width: 760px)');
+
+  // Pick one rendition when a clip enters the viewport. Rotation should not
+  // restart an active video or download it again.
+  function videoPath(path) {
+    return compactScreen.matches ? path.replace('assets/', 'assets/mobile/') : path;
+  }
 
   // Keep the active section visible in the horizontally scrollable mobile nav.
   function initNavigation() {
@@ -55,7 +62,7 @@
     let visible = false;
     function sync() {
       if (visible && video.dataset.src && !video.hasAttribute('src')) {
-        video.src = video.dataset.src;
+        video.src = videoPath(video.dataset.src);
         video.preload = 'auto';
       }
       if (button) button.textContent = paused ? 'Play' : 'Pause';
@@ -232,7 +239,7 @@
       if (!item.visible || document.hidden) { v.pause(); return; }
       if (!v.hasAttribute('src')) {
         v.preload = 'auto';
-        v.src = v.dataset.src;
+        v.src = videoPath(v.dataset.src);
       }
       if (paused) v.pause();
       else v.play().catch(err => {
@@ -249,10 +256,11 @@
       updatePlayback();
     }, { threshold: [0, 0.24, 0.5] });
 
-    // Both dividers follow one eight-second cycle. Only the clip and handle move
-    // between decoded video frames, so dragging never needs to redraw a frame.
+    // Let the first decoded view settle at 50% before the hero sweep.
+    // A manual drag still spans the entire image.
     function sweep(now) {
-      const pct = 50 - 42 * Math.sin((now - sweepStart) * Math.PI / 4000);
+      const elapsed = Math.max(0, now - sweepStart);
+      const pct = 50 - (teaser ? 30 : 42) * Math.sin(elapsed * Math.PI / 4000);
       for (const item of items) {
         if (item.visible) item.follow(now, pct);
       }
@@ -266,7 +274,7 @@
       }
       const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
       if (active && !sweepFrame) {
-        sweepStart = performance.now();
+        sweepStart = teaser ? Infinity : performance.now();
         sweepFrame = requestAnimationFrame(sweep);
       } else if (!active && sweepFrame) {
         cancelAnimationFrame(sweepFrame);
@@ -318,11 +326,8 @@
       const id = 'split_' + mode + '_' + key;
       let position = 50, fit = 1;
       let resumeAt = 0, heldPosition = 50;
-      if (teaser) {
-        video.id = 'teaser-video';
-        node.querySelector('.clip-tag.left').textContent = 'Initial 3DGS';
-        node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
-      }
+      if (teaser) video.id = 'teaser-video';
+      node.querySelector('.clip-tag.right').textContent = teaser ? 'FVD-Enhancer' : 'Ours · ' + mode.toUpperCase();
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -353,6 +358,7 @@
         resumeAt = performance.now() + delay;
       }
       function follow(now, pct) {
+        if (teaser && sweepStart === Infinity && stage.classList.contains('ready')) sweepStart = now + 1000;
         if (now < resumeAt) return;
         // Ease back into sync from the user's last position without a jump.
         const t = Math.min(1, (now - resumeAt) / 1600);
@@ -448,8 +454,7 @@
     const track = byId('reel-track');
     const setScenes = createSplitPlayer(track);
     const tabs = [...document.querySelectorAll('[data-split-stage]')];
-    const narrow = matchMedia('(max-width: 760px)');
-    const reel = createSceneReel(track.closest('.reel'), () => narrow.matches ? 1 : 2, (_, label) => {
+    const reel = createSceneReel(track.closest('.reel'), () => compactScreen.matches ? 1 : 2, (_, label) => {
       byId('reel-current').textContent = label;
     });
     function select(mode) {
@@ -464,7 +469,7 @@
       reel.layout(items, 0);
     }
     tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.splitStage)));
-    narrow.addEventListener('change', () => reel.layout());
+    compactScreen.addEventListener('change', () => reel.layout());
     select(tabs[0].dataset.splitStage);
   }
 
@@ -618,7 +623,7 @@
       if (!visible || document.hidden || !active) return stop();
       if (download) return stop();
       if (!video.hasAttribute('src')) {
-        video.src = 'assets/epi/' + active.id + '/views.mp4';
+        video.src = videoPath('assets/epi/' + active.id + '/views.mp4');
       }
       if (paused || scrubPointer !== null || requested !== null || video.seeking) return stop();
       if (position === views - 1) return holdLastView();
@@ -671,7 +676,7 @@
       // Some static servers stream MP4 without byte ranges. A local Blob lets
       // the same slider seek exactly, without interrupting normal streaming.
       const controller = download = new AbortController();
-      fetch('assets/epi/' + active.id + '/views.mp4', {signal: controller.signal})
+      fetch(video.getAttribute('src') || videoPath('assets/epi/' + active.id + '/views.mp4'), {signal: controller.signal})
         .then(response => {
           if (!response.ok) throw new Error(response.status);
           return response.blob();
@@ -1153,12 +1158,19 @@
     const fps = 10;
     let scene, frames, trackFrame;
 
-    // The same 1944 × 1264 frame contains all four views and the PSNR colour scale.
+    // Both encodes share the original 1944 × 1264 layout. Only the images
+    // are scaled. The labels and plot still use measurements from lossless RGB.
     function drawViews(row) {
+      const scale = video.videoWidth / 1944;
       views.forEach(({ ctx, value }, j) => {
         const x = (j % 2) * 984;
         const y = 64 + Math.floor(j / 2) * 592;
-        ctx.drawImage(video, x, y, 960, 512, 0, 0, 960, 512);
+        const w = 960 * scale, h = 512 * scale;
+        if (ctx.canvas.width !== w) {
+          ctx.canvas.width = w;
+          ctx.canvas.height = h;
+        }
+        ctx.drawImage(video, x * scale, y * scale, w, h, 0, 0, w, h);
         value.textContent = j
           ? row[j * 2 - 1].toFixed(2) + ' ± ' + row[j * 2].toFixed(2)
           : 'Frame ' + String(row[0]).padStart(3, '0');
@@ -1193,7 +1205,7 @@
       byId('quality-position').textContent = 'Frame ' + frames[0][0];
       area.classList.remove('is-paused');
       video.dataset.label = buttons[scene].textContent + ' patch quality video';
-      video.dataset.src = 'assets/videos/quality/' + id + '.mp4';
+      video.dataset.src = 'assets/videos/quality/' + id + '.mp4?v=2';
       video.removeAttribute('src');
       video.load();
       player.sync();
@@ -1201,7 +1213,8 @@
 
     onFrames(video, paint);
     video.addEventListener('loadeddata', () => {
-      scale.drawImage(video, 342, 1193, 1549, 20, 0, 0, 1549, 20);
+      const s = video.videoWidth / 1944;
+      scale.drawImage(video, 342 * s, 1194 * s, 1549 * s, 18 * s, 0, 0, 1549, 20);
     });
     video.addEventListener('ended', () => select(scene + 1));
     video.addEventListener('playing', () => area.classList.remove('is-paused'));
@@ -1278,7 +1291,7 @@
       {
         id: 'grid_qe_dl3dv_3v',
         scene: 'Entrance', label: 'DL3DV-140 · 3v (Glass Entrance)',
-        caption: '<b>DL3DV-140 &middot; 3 Views (Direct QE)</b> &mdash; Follow the door frames as the camera moves.',
+        caption: '<b>DL3DV-140 &middot; 3 Views (QE)</b> &mdash; Follow the door frames as the camera moves.',
       },
       {
         id: 'grid_qe_tnt_6v',
@@ -1293,6 +1306,48 @@
     ],
   };
 
+  // Sample all eight methods from a single decoded frame. Captions stay
+  // legible on phones and the video remains the one gesture / keyboard target.
+  function initGridTiles(video) {
+    const grid = document.querySelector('.grid-tiles');
+    const methods = ['Initial 3DGS', 'Difix3D', 'GeoQuery', 'GenFusion',
+      'GSFixer', 'ArtifactWorld', 'FVD-Enhancer (Ours)', 'Ground truth'];
+    const tiles = [6, 7, 0, 1, 2, 3, 4, 5].map(slot => {
+      const figure = document.createElement('figure');
+      const title = document.createElement('figcaption');
+      title.textContent = methods[slot];
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      figure.append(title, canvas);
+      grid.append(figure);
+      return {slot, ctx: canvas.getContext('2d', {alpha: false})};
+    });
+
+    function paint() {
+      if (!compactScreen.matches || video.readyState < 2 || !video.videoWidth) return;
+      // Layout of the packed source: 8 px padding, 36 px labels, 6 px gaps.
+      const wide = video.videoWidth / video.videoHeight > 3;
+      const w = wide ? 512 : 504, h = wide ? 288 : 336;
+      const sx = video.videoWidth / (4 * w + 34), sy = video.videoHeight / (2 * h + 94);
+      for (const {slot, ctx} of tiles) {
+        const x = 8 + (slot % 4) * (w + 6), y = 44 + Math.floor(slot / 4) * (h + 42);
+        // Trim two pixels of padding from the highlighted tile's outline.
+        const dw = Math.round(w * sx), dh = Math.round(h * sy);
+        if (ctx.canvas.width !== dw || ctx.canvas.height !== dh) {
+          ctx.canvas.width = dw;
+          ctx.canvas.height = dh;
+        }
+        ctx.drawImage(video, (x + 2) * sx, (y + 2) * sy,
+          (w - 4) * sx, (h - 4) * sy, 0, 0, dw, dh);
+      }
+    }
+    onFrames(video, paint);
+    compactScreen.addEventListener('change', paint);
+    video.addEventListener('emptied', () => {
+      for (const {ctx} of tiles) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    });
+  }
+
   function initGridGallery() {
     const video = document.getElementById('grid-video');
     const pillsWrap = document.getElementById('grid-scene-pills');
@@ -1305,9 +1360,11 @@
     let currentItem = GRID_CATALOG[currentTab][0];
     let scrubbing = false;
 
+    initGridTiles(video);
     const player = mediaControls(video);
     function loadGrid(item) {
       currentItem = item;
+      video.parentElement.style.setProperty('--tile-ratio', item.id.includes('_m360_') ? '3 / 2' : '16 / 9');
       caption.innerHTML = item.caption;
       video.dataset.src = 'assets/videos/' + item.id + '.mp4?v=3';
       video.removeAttribute('src');
@@ -1471,8 +1528,7 @@
       const thumb = 'assets/masks/' + slug + '_v3/gt_image.webp';
       return { node, base, heat, slug, name: title + ' · ' + meta, thumb };
     });
-    const narrow = matchMedia('(max-width: 760px)');
-    const reel = createSceneReel(byId('mask-reel'), () => narrow.matches ? 1 : 2, (_, label) => {
+    const reel = createSceneReel(byId('mask-reel'), () => compactScreen.matches ? 1 : 2, (_, label) => {
       byId('mask-current').textContent = label;
     });
 
@@ -1565,7 +1621,7 @@
       updateInputs();
     }));
     updateOverlay();
-    narrow.addEventListener('change', () => reel.layout());
+    compactScreen.addEventListener('change', () => reel.layout());
     reel.layout(slides);
     setViews(currentView);
   }
@@ -1630,6 +1686,7 @@
           <img src="${dir}/${methodObj.key}_depth.webp" alt="${methodObj.name} rendered depth" loading="lazy">
           <img src="${dir}/${methodObj.key}_front.webp" alt="${methodObj.name} 3D Gaussians front view" loading="lazy">
           <img src="${dir}/${methodObj.key}_top.webp" alt="${methodObj.name} 3D Gaussians top view" loading="lazy">
+          <span>Depth</span><span>Front</span><span>Top</span>
         </div>
       `;
       return row;
