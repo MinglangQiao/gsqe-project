@@ -939,7 +939,11 @@ main { counter-reset: section; }
   overflow: hidden; background: var(--surface);
 }
 .epi-trace canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.epi-trace::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--mark); }
+.epi-playing .epi-trace::after {
+  content: ''; position: absolute; inset: 0; border: 1px solid var(--mark);
+  clip-path: inset(0 0 calc(100% - var(--epi-progress, 0%)) 0);
+  pointer-events: none;
+}
 .epi-orange { --mark: var(--orange); }
 .epi-blue { --mark: var(--blue); }
 .epi-line {
@@ -980,10 +984,6 @@ main { counter-reset: section; }
 .epi-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .epi-center canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .epi-playing .epi-center canvas { display: block; }
-.epi-playing .epi-trace::before {
-  content: ''; position: absolute; z-index: 1; inset: var(--epi-progress) 0 auto;
-  height: 1px; background: var(--mark); pointer-events: none;
-}
 .epi-controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .epi-unavailable .epi-controls { display: none; }
 #epi-play {
