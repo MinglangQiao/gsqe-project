@@ -162,10 +162,8 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 }
 #page-outline h2 {
   margin: 0 0 12px 11px;
-  color: var(--sage);
-  font: 680 10.5px/1.4 var(--sans);
-  letter-spacing: .13em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font: 700 13px/1.4 var(--sans);
 }
 #page-outline ol { padding: 0; list-style: none; }
 #page-outline > ol { border-left: 1px solid var(--line); }
