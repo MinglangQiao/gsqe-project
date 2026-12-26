@@ -358,11 +358,11 @@
       updatePlayback();
     }, { threshold: [0, 0.24, 0.5] });
 
-    // Let the first decoded view settle at 50% before the hero sweep.
-    // A manual drag still spans the entire image.
+    // Both demos sweep from 8% to 92% in four seconds. The hero waits
+    // for its first frame so the comparison starts at the center.
     function sweep(now) {
       const elapsed = Math.max(0, now - sweepStart);
-      const pct = 50 - (teaser ? 30 : 42) * Math.sin(elapsed * Math.PI / 4000);
+      const pct = 50 - 42 * Math.sin(elapsed * Math.PI / 4000);
       for (const item of items) {
         if (item.visible) item.follow(now, pct);
       }
@@ -460,7 +460,7 @@
         resumeAt = performance.now() + delay;
       }
       function follow(now, pct) {
-        if (teaser && sweepStart === Infinity && stage.classList.contains('ready')) sweepStart = now + 1000;
+        if (teaser && sweepStart === Infinity && stage.classList.contains('ready')) sweepStart = now;
         if (now < resumeAt) return;
         // Ease back into sync from the user's last position without a jump.
         const t = Math.min(1, (now - resumeAt) / 1600);
