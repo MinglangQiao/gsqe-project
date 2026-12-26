@@ -321,17 +321,20 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 /* Wide screens: title across the measure, credits beside the result. */
 @media (min-width: 900px) {
   .hero {
-    grid-template-columns: minmax(300px, 1fr) minmax(0, min(63%, 752px));
+    grid-template-columns: minmax(300px, 1fr) minmax(0, min(56%, 608px));
     grid-template-areas: "title title" "authors teaser" "affil teaser" "lede teaser" "links teaser";
-    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-rows: repeat(5, auto);
     column-gap: clamp(25px, calc(7vw - 36px), 66px);
   }
   .reconstruction-title { grid-area: title; margin-bottom: clamp(32px, 3vw, 46px); }
-  .authors { grid-area: authors; margin-top: 0; }
+  .authors { grid-area: authors; margin-top: 0; max-width: 400px; align-self: start; }
   .affiliations { grid-area: affil; display: grid; gap: 1px; margin-top: 12px; }
-  .hero-lede { grid-area: lede; margin-top: 22px; }
-  .hero-links { grid-area: links; align-self: end; margin-bottom: calc(var(--thumb-height) + 39px); }
-  .teaser-card { grid-area: teaser; margin-top: 0; }
+  .hero-lede { grid-area: lede; margin-top: 22px; max-width: 42ch; align-self: start; }
+  /* Align the review status to the thumbnails, leaving the 10 + 18px caption below. */
+  .hero-links { grid-area: links; align-self: end; margin-bottom: 28px; }
+  .hero-links .button-muted { flex-basis: 100%; }
+  .teaser-card { grid-area: teaser; margin-top: 0; align-self: end; }
+  .teaser-thumbs button { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 }
 
 /* ==================== SHARED SECTION CHROME ==================== */
@@ -1381,19 +1384,24 @@ main { counter-reset: section; }
 }
 @media (min-width: 900px) and (max-width: 1320px) {
   .hero { padding-top: 36px; }
-  .hero-links { margin-block: 16px 0; gap: 9px; }
+  .reconstruction-title { margin-bottom: 28px; }
+}
+@media (min-width: 900px) and (max-width: 1220px) {
+  .hero-links { margin-top: 16px; gap: 9px; }
   .hero-links .button { font-size: 13px; }
   .hero-links a { padding: 8px 13px; min-height: 38px; }
   .hero-lede { font-size: 14.5px; line-height: 1.5; padding-top: 13px; margin-top: 14px; }
   .authors { font-size: 14px; gap: 2px 10px; }
   .affiliations { font-size: 12px; margin-top: 10px; }
-  .reconstruction-title { margin-bottom: 28px; }
 }
-@media (max-width: 360px), (min-width: 900px) and (max-width: 1049px) {
-  .authors { display: grid; grid-template-columns: max-content max-content; justify-content: start; column-gap: 15px; }
+@media (min-width: 900px) and (max-width: 1099px) {
+  .authors { font-size: 13.5px; gap: 2px 8px; line-height: 1.35; }
+  .affiliations { margin-top: 8px; line-height: 1.34; gap: 0; }
+  .hero-lede { margin-top: 10px; padding-top: 10px; font-size: 14px; line-height: 1.4; }
+  .hero-links { margin-top: 12px; row-gap: 6px; }
 }
 @media (max-width: 360px) {
-  .authors { font-size: 13.5px; }
+  .authors { display: grid; grid-template-columns: max-content max-content; justify-content: start; column-gap: 15px; font-size: 13.5px; }
   .hero-lede { font-size: 14px; }
   #geo-method-pills button { font-size: 10.5px; }
 }
