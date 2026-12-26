@@ -504,7 +504,7 @@ main { counter-reset: section; }
 .panel-top h3, .mask-scenes h3 { font-size: 16.5px; font-weight: 680; letter-spacing: -.012em; line-height: 1.3; }
 .panel-sub { margin-top: 4px; font-size: 13.5px; color: var(--muted); line-height: 1.5; max-width: 72ch; }
 /* Statements read as figure headlines; labels stay in the UI face. */
-.quality-explanation h3, .patch-study h3, .pipeline-panel .panel-top h3 {
+.quality-explanation h3, .patch-study h3 {
   font-family: var(--serif); font-weight: 500; letter-spacing: -.01em; color: var(--ink);
 }
 
@@ -915,13 +915,11 @@ main { counter-reset: section; }
 }
 
 
-.pipeline-panel .panel-top { align-items: center; }
 .stages p { line-height: 1.5; color: var(--muted); }
-.pipeline-panel .panel-top h3 { font-size: clamp(21px, 2vw, 26px); line-height: 1.15; }
 .stages { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: clamp(12px, 1.6vw, 20px); }
 .stages canvas { width: 100%; height: auto; border-radius: var(--radius-sm); background: var(--surface); }
-.stages h4 { font-size: 15.5px; font-weight: 680; display: flex; align-items: baseline; gap: 8px; margin-top: 12px; }
-.stages h4 span { font-size: .8em; color: var(--sage); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.stages h3 { font-size: 15.5px; font-weight: 680; display: flex; align-items: baseline; gap: 8px; margin-top: 12px; }
+.stages h3 span { font-size: .8em; color: var(--sage); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
 .stages p { margin-top: 4px; font-size: 13.5px; }
 .stages figure { position: relative; }
 .stages.original figure::before {
@@ -943,7 +941,7 @@ main { counter-reset: section; }
   .reel-arrow { width: 34px; height: 34px; top: calc(50% - 40px); }
   .stages { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .stages figure { display: grid; grid-template-columns: 46% 1fr; gap: 10px; align-items: center; }
-  .stages h4 { margin: 0; font-size: 14px; gap: 5px; }
+  .stages h3 { margin: 0; font-size: 14px; gap: 5px; }
   .stages p { font-size: 12px; line-height: 1.35; }
   .clip-tag { font-size: 10.5px; }
   .reel-item figcaption { flex-direction: row; font-size: 11px; }

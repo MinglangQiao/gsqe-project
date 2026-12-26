@@ -16,7 +16,7 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-contents-37">
+  <link rel="stylesheet" href="styles.css?v=fvd-method-38">
   <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
   <script defer src="app.js?v=fvd-outline-35"></script>
@@ -57,9 +57,9 @@
         <ol>
           <li><a href="#observations">Uneven quality</a></li>
           <li><a href="#protection">Detail loss</a></li>
-          <li><a href="#method">Method</a></li>
         </ol>
       </li>
+      <li><a href="#method">Method</a></li>
       <li><a href="#comparisons">Comparisons</a></li>
       <li><a href="#consistency">Consistency</a></li>
       <li><a href="#mask-demo">Error masks</a>
@@ -287,38 +287,38 @@
           <small id="hq-domain">We evaluate Difix3D at 1024 × 576 and 3DGS-Enhancer (+STD) on the valid central crop.</small>
         </div>
       </section>
+    </section>
 
-
-      <section id="method" class="interactive-panel pipeline-panel" aria-labelledby="method-heading">
-        <div class="panel-top">
-          <div>
-            <span class="eyebrow">Method · Glass entrance</span>
-            <h3 id="method-heading">One entrance, three stages</h3>
-          </div>
-          <div class="toolbar-actions">
-            <button id="story-input" class="pill-btn" type="button" aria-pressed="false">Show input</button>
-            <button id="story-toggle" class="pill-btn" type="button">Pause</button>
-          </div>
+    <section id="method" class="container content-section" aria-labelledby="method-heading">
+      <div class="explorer-toolbar">
+        <div>
+          <span class="eyebrow">Method · Glass entrance</span>
+          <h2 id="method-heading">One entrance, three stages</h2>
         </div>
+        <div class="toolbar-actions">
+          <button id="story-input" class="pill-btn" type="button" aria-pressed="false">Show input</button>
+          <button id="story-toggle" class="pill-btn" type="button">Pause</button>
+        </div>
+      </div>
+      <div class="interactive-panel">
         <video id="story-video" data-src="assets/videos/glass-stages.mp4?v=2" muted loop playsinline preload="none" aria-hidden="true"></video>
         <div class="stages">
           <figure>
             <canvas width="640" height="360" aria-label="Input and predicted distortion in blue"></canvas>
-            <figcaption><h4><span>01</span> Locate errors</h4><p>Blue marks where the model predicts distortion around the doors.</p></figcaption>
+            <figcaption><h3><span>01</span> Locate errors</h3><p>Blue marks where the model predicts distortion around the doors.</p></figcaption>
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Enhanced novel view before 3D fine-tuning"></canvas>
-            <figcaption><h4><span>02</span> Repair video (QE)</h4><p>Differential diffusion makes stronger corrections to distorted door frames and lighter edits to clear areas.</p></figcaption>
+            <figcaption><h3><span>02</span> Repair video (QE)</h3><p>Differential diffusion makes stronger corrections to distorted door frames and lighter edits to clear areas.</p></figcaption>
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Novel view rendered from the refined 3D Gaussians"></canvas>
-            <figcaption><h4><span>03</span> Refine 3DGS (QF)</h4><p>The enhanced video guides 3DGS fine-tuning. We move redundant Gaussians to fill gaps.</p></figcaption>
+            <figcaption><h3><span>03</span> Refine 3DGS (QF)</h3><p>The enhanced video guides 3DGS fine-tuning. We move redundant Gaussians to fill gaps.</p></figcaption>
           </figure>
         </div>
         <label class="story-timeline">Camera path <input id="story-seek" type="range" min="0" max="46" value="0" aria-label="Camera position"><output id="story-frame">01 / 47</output></label>
-      </section>
+      </div>
     </section>
-
 
     <!-- ==================== 4. MULTI-METHOD 2x4 COMPARISON VIDEOS ==================== -->
     <section id="comparisons" class="container content-section" aria-labelledby="comparisons-heading">
