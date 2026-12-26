@@ -143,6 +143,99 @@ img, video, canvas, svg { display: block; max-width: 100%; }
 .site-header nav a[href="#bibtex"]::after { display: none; }
 .site-header nav a[href="#bibtex"]:hover { border-color: var(--forest-deep); background: var(--forest-deep); color: #fff; }
 
+/* Page outline. Leave the paper and its figures at full width whenever
+   the margin has enough room. Keep a numbered index on compact laptops. */
+.outline-toggle { display: none; }
+#page-outline {
+  --outline-top: clamp(84px, 13vh, 132px);
+  position: fixed;
+  z-index: 15;
+  top: var(--outline-top);
+  left: max(14px, calc(50% - 770px));
+  width: 154px;
+  max-height: calc(100vh - var(--outline-top) - 18px);
+  max-height: calc(100dvh - var(--outline-top) - 18px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--muted);
+}
+#page-outline h2 {
+  margin: 0 0 12px 11px;
+  color: var(--sage);
+  font: 680 10.5px/1.4 var(--sans);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+#page-outline ol { padding: 0; list-style: none; }
+#page-outline > ol { border-left: 1px solid var(--line); }
+#page-outline a {
+  display: flex; align-items: center; gap: 9px;
+  min-height: clamp(30px, 4.25vh, 37px); padding-left: 10px;
+  font-size: 13px; font-weight: 530;
+  text-decoration: none; white-space: nowrap;
+  border-left: 2px solid transparent; margin-left: -1px;
+}
+#page-outline span {
+  width: 16px; flex: none; text-align: center; font-size: 11px;
+  font-variant-numeric: tabular-nums; color: var(--sage);
+}
+#page-outline a[href="#top"] span { font-size: 15px; }
+#page-outline ol ol a {
+  font-size: 12px; font-weight: 440; min-height: clamp(26px, 3.5vh, 31px);
+  padding-left: 37px; gap: 7px;
+}
+#page-outline ol ol a::before { content: ''; width: 9px; height: 1px; background: var(--line-strong); }
+#page-outline a:hover, #page-outline a:focus-visible { color: var(--forest-deep); background: var(--surface); }
+#page-outline a:focus-visible { outline-offset: -2px; }
+#page-outline a[aria-current] {
+  color: var(--forest-deep); font-weight: 700;
+  border-left-color: var(--sage);
+  background: linear-gradient(90deg, var(--surface-tint), transparent);
+}
+#page-outline ol ol a[aria-current]::before { background: var(--sage); }
+@media (min-width: 1280px) {
+  .container {
+    --start: max(184px, calc(50% - 600px));
+    width: min(1200px, calc(100% - var(--start) - 24px));
+    margin-left: var(--start);
+  }
+  .header-inner {
+    width: min(1370px, calc(100% - 38px));
+    margin-left: calc(var(--start) - 170px);
+  }
+}
+@media (min-width: 960px) and (max-width: 1279px) and (hover: hover) {
+  #page-outline { left: 5px; padding: 12px 0; }
+  #page-outline:not(:hover, :has(:focus-visible)) { width: 34px; overflow-x: hidden; scrollbar-width: none; }
+  #page-outline h2 { display: none; }
+  #page-outline a { padding-left: 7px; gap: 12px; }
+  #page-outline ol ol a { padding-left: 10px; gap: 16px; }
+  #page-outline ol ol a::before { flex: none; }
+  #page-outline:is(:hover, :has(:focus-visible)) {
+    background: var(--card); border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    box-shadow: 0 4px 22px rgb(25 44 31 / 14%);
+  }
+}
+@media (max-width: 959px), (max-width: 1279px) and (hover: none) {
+  .header-inner { gap: 10px; }
+  .header-inner .brand { margin-right: auto; }
+  .header-inner .brand-mark { display: none; }
+  .outline-toggle {
+    display: grid; place-items: center; flex: none; padding: 0; margin-left: -3px;
+    width: 34px; height: 38px; border: 0; background: transparent;
+    color: var(--forest); cursor: pointer; border-radius: 7px;
+  }
+  .outline-toggle[aria-expanded=true] { background: var(--surface-tint); }
+  #page-outline {
+    display: none; --outline-top: 66px; left: 10px; padding: 16px 14px;
+    width: 204px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--card); box-shadow: 0 10px 34px rgb(22 37 29 / 15%);
+  }
+  #page-outline.is-open { display: block; }
+  #page-outline a, #page-outline ol ol a { min-height: 38px; }
+}
+
 /* ==================== HERO ==================== */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: clamp(32px, 5vw, 64px) 0; text-align: left; }
 .hero > * { min-width: 0; }

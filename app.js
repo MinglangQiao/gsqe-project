@@ -22,12 +22,54 @@
     return true;
   }
 
-  // Keep the active section visible in the horizontally scrollable mobile nav.
+  // Track both navigation levels in one scroll pass. Subsections without a
+  // header link inherit their parent's highlight in the horizontal menu.
   function initNavigation() {
     const nav = document.querySelector('.site-header nav');
-    const links = [...nav.querySelectorAll('a[href^="#"]')];
-    const sections = links.map(link => byId(link.hash.slice(1)));
-    let current = -1, queued = false;
+    const outline = byId('page-outline');
+    const toggle = document.querySelector('.outline-toggle');
+    const small = matchMedia('(max-width: 959px), (max-width: 1279px) and (hover: none)');
+    const entries = [...outline.querySelectorAll('a')].map(link => {
+      const section = byId(link.hash.slice(1));
+      const parent = section.closest('.content-section');
+      const header = nav.querySelector('a[href="' + link.hash + '"]') ||
+        (parent && nav.querySelector('a[href="#' + parent.id + '"]'));
+      return {link, section, header};
+    });
+    let current, queued = false;
+
+    function setOpen(open) {
+      toggle.setAttribute('aria-expanded', open);
+      outline.classList.toggle('is-open', open);
+      if (open) {
+        current?.link.focus({preventScroll: true});
+        revealCurrent();
+      }
+    }
+    toggle.addEventListener('click', () => setOpen(!outline.classList.contains('is-open')));
+    outline.addEventListener('click', e => {
+      if (e.target.closest('a')) setOpen(false);
+    });
+    function dismiss(e) {
+      if (outline.classList.contains('is-open') && !outline.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !outline.classList.contains('is-open')) return;
+      setOpen(false);
+      toggle.focus({preventScroll: true});
+    });
+    small.addEventListener('change', () => setOpen(false));
+
+    function revealCurrent() {
+      if (!current || outline.scrollHeight <= outline.clientHeight) return;
+      const link = current.link.getBoundingClientRect();
+      const box = outline.getBoundingClientRect();
+      if (link.top < box.top || link.bottom > box.bottom) {
+        outline.scrollTop += link.top - box.top - (box.height - link.height) / 2;
+      }
+    }
 
     function updateEdges() {
       nav.classList.toggle('has-prev', nav.scrollLeft > 1);
@@ -37,15 +79,18 @@
     function update() {
       queued = false;
       const atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
-      const threshold = Math.min(185, innerHeight * .25);
-      let index = sections.length - 1;
-      while (index >= 0 && !atEnd && sections[index].getBoundingClientRect().top > threshold) index--;
-      if (index === current) return;
-      links[current]?.removeAttribute('aria-current');
-      current = index;
-      links[index]?.setAttribute('aria-current', 'location');
-      if (nav.scrollWidth <= nav.clientWidth) return;
-      const link = links[Math.max(index, 0)].getBoundingClientRect();
+      const threshold = Math.max(100, Math.min(185, innerHeight * .25));
+      let index = entries.length - 1;
+      while (index > 0 && !atEnd && entries[index].section.getBoundingClientRect().top > threshold) index--;
+      if (entries[index] === current) return;
+      current?.link.removeAttribute('aria-current');
+      current?.header?.removeAttribute('aria-current');
+      current = entries[index];
+      current.link.setAttribute('aria-current', 'location');
+      current.header?.setAttribute('aria-current', 'location');
+      revealCurrent();
+      if (nav.scrollWidth <= nav.clientWidth || (!current.header && index > 0)) return;
+      const link = (current.header || nav.firstElementChild).getBoundingClientRect();
       const bounds = nav.getBoundingClientRect();
       if (link.left < bounds.left + 18 || link.right > bounds.right - 18) {
         nav.scrollBy({left: link.left - bounds.left - (nav.clientWidth - link.width) / 2,
@@ -60,8 +105,9 @@
     nav.addEventListener('scroll', updateEdges, {passive: true});
     window.addEventListener('resize', () => {
       updateEdges();
-      links[current]?.removeAttribute('aria-current');
-      current = -1;
+      current?.link.removeAttribute('aria-current');
+      current?.header?.removeAttribute('aria-current');
+      current = null;
       queueUpdate();
     });
     updateEdges();
@@ -1304,7 +1350,7 @@
     }
 
     onFrames(video, paint);
-    document.querySelector('nav a[href="#method"]').addEventListener('click', warm);
+    document.querySelectorAll('nav a[href="#method"]').forEach(link => link.addEventListener('click', warm));
     const approach = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       warm();

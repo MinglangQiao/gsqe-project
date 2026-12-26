@@ -16,16 +16,21 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-epi-33">
+  <link rel="stylesheet" href="styles.css?v=fvd-outline-35">
   <script defer src="gaussian-title.js?v=fvd-scenes-6"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-method-34"></script>
+  <script defer src="app.js?v=fvd-outline-35"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header">
     <div class="container header-inner">
+      <button type="button" class="outline-toggle" aria-label="Page outline" aria-controls="page-outline" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 6h.25M4 12h.25M4 18h.25M9 6h11M9 12h11M9 18h11"/>
+        </svg>
+      </button>
       <a class="brand" href="#top" aria-label="FVD-Enhancer, back to top">
         <span class="brand-mark" aria-hidden="true"></span>
         <span>FVD-Enhancer</span>
@@ -42,6 +47,29 @@
       </nav>
     </div>
   </header>
+
+  <nav id="page-outline" aria-label="On this page">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#top"><span aria-hidden="true">↑</span>Overview</a></li>
+      <li><a href="#explorer"><span aria-hidden="true">01</span>Before &amp; after</a></li>
+      <li><a href="#insights"><span aria-hidden="true">02</span>Motivation</a>
+        <ol>
+          <li><a href="#observations">Uneven quality</a></li>
+          <li><a href="#protection">Detail loss</a></li>
+          <li><a href="#method">Method</a></li>
+        </ol>
+      </li>
+      <li><a href="#comparisons"><span aria-hidden="true">03</span>Comparisons</a></li>
+      <li><a href="#consistency"><span aria-hidden="true">04</span>Consistency</a></li>
+      <li><a href="#mask-demo"><span aria-hidden="true">05</span>Error masks</a>
+        <ol><li><a href="#mask-reel">Map explorer</a></li></ol>
+      </li>
+      <li><a href="#efficiency"><span aria-hidden="true">06</span>Quality &amp; speed</a></li>
+      <li><a href="#geometry"><span aria-hidden="true">07</span>3D geometry</a></li>
+      <li><a href="#bibtex"><span aria-hidden="true">08</span>Resources</a></li>
+    </ol>
+  </nav>
 
   <main id="main">
     <!-- ==================== 1. HERO & TEASER ==================== -->
