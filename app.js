@@ -281,8 +281,9 @@
 
   // The thumbnail picker and the reel share frame-accurate comparison
   // rendering, but have independent playback and gesture state.
-  function createSplitPlayer(track, teaser = false) {
-    let items = [], paused = reducedMotion.matches;
+  function createSplitPlayer(track, reel = null) {
+    const teaser = !reel;
+    let items = [], group = [], paused = reducedMotion.matches;
     let sweepFrame = 0, sweepStart = 0;
 
     function togglePlayback() {
@@ -290,13 +291,53 @@
       updatePlayback();
     }
 
+    function load(video) {
+      if (video.hasAttribute('src')) return;
+      video.preload = 'auto';
+      video.src = videoPath(video.dataset.src);
+    }
+
+    // Only the hero loops in place. A spread plays once, including both
+    // clips on desktop, then moves by a full spread with no hold timer.
+    function showGroup(index, count) {
+      if (group[0] === items[index] && group.length === count) return;
+      group = items.slice(index, index + count);
+      for (const {video} of group) {
+        if (video.currentTime) video.currentTime = 0;
+      }
+      updatePlayback();
+    }
+    function nextIndex() {
+      const end = reel.index + group.length;
+      return end >= items.length ? 0 : Math.min(end, items.length - group.length);
+    }
+    function advance() {
+      if (paused || document.hidden || !group.some(item => item.visible)) return;
+      if (!group.every(({video}) => video.ended || video.error)) return;
+      if (!group.some(({video}) => video.ended) || track.parentElement.matches(':active, .dragging')) return;
+      reel.go(nextIndex(), false);
+    }
+    if (reel) {
+      track.addEventListener('ended', advance, true);
+      track.addEventListener('error', advance, true);
+      track.parentElement.addEventListener('lostpointercapture', advance);
+      // Warm just the next spread once the current one is well underway.
+      track.addEventListener('timeupdate', ({target: video}) => {
+        if (video !== group[0]?.video || paused || document.hidden || !group[0].visible) return;
+        if (video.paused || video.duration - video.currentTime > 2.5) return;
+        const network = navigator.connection;
+        if (network?.saveData || ['slow-2g', '2g', '3g'].includes(network?.effectiveType)) return;
+        const next = nextIndex();
+        for (const item of items.slice(next, next + group.length)) load(item.video);
+      }, true);
+    }
+
     function sync(item) {
       const v = item.video;
-      if (!item.visible || document.hidden) { v.pause(); return; }
+      if (!item.visible || item.node.inert || document.hidden || v.ended) { v.pause(); return; }
       if (!v.hasAttribute('src')) {
         if (!teaser && (!v.isConnected || deferDuringScroll(() => sync(item)))) return;
-        v.preload = 'auto';
-        v.src = videoPath(v.dataset.src);
+        load(v);
       }
       if (paused) v.pause();
       else v.play().catch(err => {
@@ -324,6 +365,7 @@
       sweepFrame = requestAnimationFrame(sweep);
     }
     function updatePlayback() {
+      if (reel) advance();
       items.forEach(sync);
       if (teaser) {
         track.classList.toggle('paused', paused);
@@ -387,6 +429,7 @@
         video.id = 'teaser-video';
         node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
       }
+      video.loop = teaser;
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -470,7 +513,7 @@
       }
       track.replaceChildren();
       items = scenes.map(scene => makeScene(mode, scene));
-      updatePlayback();
+      if (teaser) updatePlayback();
       return items;
     }
     document.addEventListener('visibilitychange', updatePlayback);
@@ -478,11 +521,11 @@
       paused = reducedMotion.matches;
       updatePlayback();
     });
-    return setScenes;
+    return {setScenes, showGroup};
   }
 
   function initTeaser() {
-    const setScenes = createSplitPlayer(byId('teaser-track'), true);
+    const {setScenes} = createSplitPlayer(byId('teaser-track'));
     const strip = document.querySelector('.teaser-thumbs');
     let current = -1;
     function choose(i) {
@@ -511,11 +554,13 @@
 
   function initSplitExplorer() {
     const track = byId('reel-track');
-    const setScenes = createSplitPlayer(track);
     const tabs = [...document.querySelectorAll('[data-split-stage]')];
-    const reel = createSceneReel(track.closest('.reel'), () => compactScreen.matches ? 1 : 2, (_, label) => {
+    const count = () => compactScreen.matches ? 1 : 2;
+    const reel = createSceneReel(track.closest('.reel'), count, (index, label) => {
       byId('reel-current').textContent = label;
+      showGroup(index, count());
     });
+    const {setScenes, showGroup} = createSplitPlayer(track, reel);
     function select(mode) {
       tabs.forEach(tab => {
         const active = tab.dataset.splitStage === mode;
