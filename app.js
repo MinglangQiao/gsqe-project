@@ -287,7 +287,7 @@
   function createSplitPlayer(track, {go, teaser = false}) {
     const surface = teaser ? track : track.parentElement;
     let items = [], group = [], paused = reducedMotion.matches;
-    let sweepFrame = 0, sweepStart = 0;
+    let sweepFrame = 0;
 
     function togglePlayback() {
       paused = !paused;
@@ -304,9 +304,9 @@
     function showGroup(index, count) {
       if (group[0] === items[index] && group.length === count) return;
       group = items.slice(index, index + count);
-      if (teaser) group[0].resetSweep();
-      for (const {video} of group) {
+      for (const {video, resetSweep} of group) {
         if (video.currentTime) video.currentTime = 0;
+        resetSweep();
       }
       updatePlayback();
     }
@@ -359,17 +359,13 @@
       updatePlayback();
     }, { threshold: [0, 0.24, 0.5] });
 
-    // Each hero clip reveals the enhanced view from right to left.
-    // Keep the reel centered at the start and both sweeps at four seconds per pass.
+    // Use each clip's own clock so even a late-loading scene starts on the right.
     function sweepPosition(seconds) {
-      const phase = seconds * Math.PI / 4;
-      return 50 + 42 * (teaser ? Math.cos(phase) : -Math.sin(phase));
+      return 50 + 42 * Math.cos(seconds * Math.PI / 4);
     }
     function sweep(now) {
-      const seconds = teaser ? group[0].video.currentTime : Math.max(0, now - sweepStart) / 1000;
-      const pct = sweepPosition(seconds);
-      for (const item of items) {
-        if (item.visible && !item.node.hidden) item.follow(now, pct);
+      for (const item of group) {
+        if (item.visible) item.follow(now, sweepPosition(item.video.currentTime));
       }
       sweepFrame = requestAnimationFrame(sweep);
     }
@@ -382,7 +378,6 @@
       }
       const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
       if (active && !sweepFrame) {
-        sweepStart = performance.now();
         sweepFrame = requestAnimationFrame(sweep);
       } else if (!active && sweepFrame) {
         cancelAnimationFrame(sweepFrame);
