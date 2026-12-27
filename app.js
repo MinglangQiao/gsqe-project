@@ -304,6 +304,7 @@
     function showGroup(index, count) {
       if (group[0] === items[index] && group.length === count) return;
       group = items.slice(index, index + count);
+      if (teaser) group[0].resetSweep();
       for (const {video} of group) {
         if (video.currentTime) video.currentTime = 0;
       }
@@ -358,13 +359,17 @@
       updatePlayback();
     }, { threshold: [0, 0.24, 0.5] });
 
-    // Both demos sweep from 8% to 92% in four seconds. The hero waits
-    // for its first frame so the comparison starts at the center.
+    // Each hero clip reveals the enhanced view from right to left.
+    // Keep the reel centered at the start and both sweeps at four seconds per pass.
+    function sweepPosition(seconds) {
+      const phase = seconds * Math.PI / 4;
+      return 50 + 42 * (teaser ? Math.cos(phase) : -Math.sin(phase));
+    }
     function sweep(now) {
-      const elapsed = Math.max(0, now - sweepStart);
-      const pct = 50 - 42 * Math.sin(elapsed * Math.PI / 4000);
+      const seconds = teaser ? group[0].video.currentTime : Math.max(0, now - sweepStart) / 1000;
+      const pct = sweepPosition(seconds);
       for (const item of items) {
-        if (item.visible) item.follow(now, pct);
+        if (item.visible && !item.node.hidden) item.follow(now, pct);
       }
       sweepFrame = requestAnimationFrame(sweep);
     }
@@ -377,7 +382,7 @@
       }
       const active = !paused && !document.hidden && !reducedMotion.matches && items.some(item => item.visible);
       if (active && !sweepFrame) {
-        sweepStart = teaser ? Infinity : performance.now();
+        sweepStart = performance.now();
         sweepFrame = requestAnimationFrame(sweep);
       } else if (!active && sweepFrame) {
         cancelAnimationFrame(sweepFrame);
@@ -459,8 +464,12 @@
         heldPosition = position;
         resumeAt = performance.now() + delay;
       }
+      function resetSweep() {
+        resumeAt = 0;
+        heldPosition = reducedMotion.matches ? 50 : sweepPosition(0);
+        split(heldPosition);
+      }
       function follow(now, pct) {
-        if (teaser && sweepStart === Infinity && stage.classList.contains('ready')) sweepStart = now;
         if (now < resumeAt) return;
         // Ease back into sync from the user's last position without a jump.
         const t = Math.min(1, (now - resumeAt) / 1600);
@@ -501,7 +510,7 @@
       onFrames(video, paint);
       track.append(node);
       observer.observe(stage);
-      return { node, stage, video, name, follow, visible: false };
+      return { node, stage, video, name, follow, resetSweep, visible: false };
     }
 
     function setScenes(mode, scenes) {
