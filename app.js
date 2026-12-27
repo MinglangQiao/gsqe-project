@@ -359,13 +359,17 @@
       updatePlayback();
     }, { threshold: [0, 0.24, 0.5] });
 
-    // Use each clip's own clock so even a late-loading scene starts on the right.
-    function sweepPosition(seconds) {
-      return 50 + 42 * Math.cos(seconds * Math.PI / 4);
+    // One round trip per clip. Show the right endpoint for the last few frames
+    // before the ended event switches scenes.
+    function sweepPosition(progress) {
+      const cycle = Math.min(1, progress / 0.98);
+      return 50 + 42 * Math.cos(2 * Math.PI * cycle);
     }
     function sweep(now) {
       for (const item of group) {
-        if (item.visible) item.follow(now, sweepPosition(item.video.currentTime));
+        if (!item.visible) continue;
+        const {currentTime, duration} = item.video;
+        item.follow(now, sweepPosition(duration > 0 ? currentTime / duration : 0));
       }
       sweepFrame = requestAnimationFrame(sweep);
     }
