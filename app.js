@@ -536,9 +536,8 @@
     const track = byId('teaser-track');
     const {setScenes, showGroup} = createSplitPlayer(track, {go: choose, teaser: true});
     // Keep the thumbnail order independent of the two-up comparison reel.
-    const scenes = SCENES.qf.slice();
-    const livingRoom = scenes.findIndex(([key]) => key === 're10k_3v');
-    if (livingRoom !== -1) scenes.push(...scenes.splice(livingRoom, 1));
+    const lastScenes = ['tnt_3v', 're10k_3v'];
+    const scenes = SCENES.qf.slice().sort(([a], [b]) => lastScenes.indexOf(a) - lastScenes.indexOf(b));
     const items = setScenes('qf', scenes);
     const strip = document.querySelector('.teaser-thumbs');
     let current = -1;
