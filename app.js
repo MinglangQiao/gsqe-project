@@ -535,7 +535,11 @@
   function initTeaser() {
     const track = byId('teaser-track');
     const {setScenes, showGroup} = createSplitPlayer(track, {go: choose, teaser: true});
-    const items = setScenes('qf', SCENES.qf);
+    // Keep the thumbnail order independent of the two-up comparison reel.
+    const scenes = SCENES.qf.slice();
+    const livingRoom = scenes.findIndex(([key]) => key === 're10k_3v');
+    if (livingRoom !== -1) scenes.push(...scenes.splice(livingRoom, 1));
+    const items = setScenes('qf', scenes);
     const strip = document.querySelector('.teaser-thumbs');
     let current = -1;
     function choose(i) {
@@ -556,7 +560,7 @@
       showGroup(i, 1);
       if (keepFocus) items[i].node.querySelector('.split-divider').focus({preventScroll: true});
     }
-    const buttons = SCENES.qf.map(([key, name, meta], i) => {
+    const buttons = scenes.map(([key, name, meta], i) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.title = name + ' · ' + meta;
