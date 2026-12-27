@@ -16,10 +16,10 @@
   <meta property="og:image:alt" content="A glass entrance rendered with the initial 3DGS on the left and FVD-Enhancer on the right.">
   <meta name="twitter:card" content="summary_large_image">
   <title>FVD-Enhancer: Quality Enhancement for 3D Gaussian Splatting via Few-Step Video Differential Diffusion Model</title>
-  <link rel="stylesheet" href="styles.css?v=fvd-contents-49">
+  <link rel="stylesheet" href="styles.css?v=fvd-distortion-61">
   <script defer src="gaussian-title.js?v=fvd-title-47"></script>
   <script defer src="animations.js?v=fvd-page-19"></script>
-  <script defer src="app.js?v=fvd-reel-sweep-60"></script>
+  <script defer src="app.js?v=fvd-distortion-61"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -250,7 +250,7 @@
         <div class="hq-summary" id="hq-summary">
           <div class="hq-intro">
             <h4 id="hq-heading">How often do high-quality patches lose PSNR?</h4>
-            <p>We group patches by their initial grayscale error across 50 DL3DV‑140 scenes.</p>
+            <p>We group patches by their initial grayscale distortion across 50 DL3DV‑140 scenes.</p>
             <div class="segmented hq-views" role="group" aria-label="Number of input views">
               <button type="button" class="seg-btn active" data-hq-views="3" aria-pressed="true">3 views</button>
               <button type="button" class="seg-btn" data-hq-views="6" aria-pressed="false">6 views</button>
@@ -285,7 +285,7 @@
         <div class="stages">
           <figure>
             <canvas width="640" height="360" aria-label="Input and predicted distortion in blue"></canvas>
-            <figcaption><h3><span>01</span> Locate errors</h3><p>Blue marks where the model predicts distortion around the doors.</p></figcaption>
+            <figcaption><h3><span>01</span> Locate distortions</h3><p>Blue marks where the model predicts distortion around the doors.</p></figcaption>
           </figure>
           <figure>
             <canvas width="640" height="360" aria-label="Enhanced novel view before 3D fine-tuning"></canvas>
@@ -381,14 +381,14 @@
     </section>
 
 
-    <!-- ==================== 5. ERROR MASK DYNAMIC DEMO & OVERLAY INSPECTOR ==================== -->
+    <!-- ==================== 5. DISTORTION MAP DEMO & OVERLAY INSPECTOR ==================== -->
     <section id="mask-demo" class="container content-section" aria-labelledby="mask-heading">
       <div class="section-header">
         <div>
-          <span class="eyebrow">Error Localization</span>
+          <span class="eyebrow">Distortion Localization</span>
           <h2 id="mask-heading">Where distortions occur</h2>
         </div>
-        <p class="section-lead">Darker blue indicates larger predicted errors. The mask reaches <b>0.672 mIoU</b> on DL3DV-140, compared with 0.492 for ArtifactWorld.</p>
+        <p class="section-lead">Darker blue indicates greater predicted distortion. The mask reaches <b>0.672 mIoU</b> on DL3DV-140, compared with 0.492 for ArtifactWorld.</p>
       </div>
 
       <!-- Aligned DL3DV-140 trajectories, 94 novel views per scene. -->
@@ -398,7 +398,7 @@
             <h3>DL3DV-140 · 3 input views</h3>
             <p class="panel-sub" id="mask-clip-name">Park statue</p>
           </div>
-          <div class="mask-clips scene-thumbs" role="group" aria-label="Error map videos">
+          <div class="mask-clips scene-thumbs" role="group" aria-label="Distortion map videos">
             <button type="button" data-mask-clip="statue" aria-controls="mask-video" title="Park statue">
               <img loading="lazy" src="assets/videos/thumbs/thumb_mask_statue.webp" alt="Park statue">
             </button>
@@ -415,25 +415,37 @@
           <button class="pill-btn" id="mask-vid-btn" type="button" aria-controls="mask-video">Pause</button>
         </div>
         <div class="mask-video-wrap">
+          <div class="mask-methods">
+            <span>Input 3DGS (LQ)</span>
+            <span>3DGS-Enhancer</span>
+            <span>ArtifactWorld</span>
+            <span class="ours">FVD-Enhancer (Ours)</span>
+            <span>GT Distortion Map</span>
+          </div>
           <video id="mask-video" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Space Enter" muted playsinline preload="none"></video>
+          <div class="mask-scale">
+            <span>Low Distortion (0.0)</span>
+            <canvas id="mask-gradient" width="340" height="8" aria-hidden="true"></canvas>
+            <span>High Distortion (1.0)</span>
+          </div>
           <canvas id="mask-compact" width="792" height="816" aria-hidden="true"></canvas>
         </div>
       </div>
 
       <!-- 5B: Interactive 5-Scene x 3/6/9-View Mask Overlay Inspector -->
-      <div class="interactive-panel mask-inspector-panel" id="mask-reel" role="region" aria-roledescription="carousel" aria-label="Error map scenes">
+      <div class="interactive-panel mask-inspector-panel" id="mask-reel" role="region" aria-roledescription="carousel" aria-label="Distortion map scenes">
         <div class="mask-scenes">
-          <h3>Compare error maps</h3>
+          <h3>Compare distortion maps</h3>
           <p class="visually-hidden" id="mask-current" aria-live="polite" aria-atomic="true"></p>
-          <div class="scene-thumbs reel-thumbs" role="group" aria-label="Choose an error map scene"></div>
+          <div class="scene-thumbs reel-thumbs" role="group" aria-label="Choose a distortion map scene"></div>
         </div>
 
         <div class="reel mask-reel">
-          <div class="reel-window" tabindex="0" aria-label="Error maps. Use left and right arrows to browse.">
+          <div class="reel-window" tabindex="0" aria-label="Distortion maps. Use left and right arrows to browse.">
             <div class="reel-track" id="mask-track"></div>
           </div>
-          <button class="reel-arrow prev" type="button" aria-label="Previous error map scene"></button>
-          <button class="reel-arrow next" type="button" aria-label="Next error map scene"></button>
+          <button class="reel-arrow prev" type="button" aria-label="Previous distortion map scene"></button>
+          <button class="reel-arrow next" type="button" aria-label="Next distortion map scene"></button>
         </div>
 
         <div class="mask-settings">
@@ -453,7 +465,7 @@
             </div>
           </div>
           <div class="mask-opacity">
-            <label for="mask-opacity-slider">Error overlay</label>
+            <label for="mask-opacity-slider">Distortion overlay</label>
             <span id="mask-opacity-value" aria-hidden="true">60%</span>
             <input id="mask-opacity-slider" type="range" min="0" max="100" value="60">
           </div>

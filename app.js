@@ -1718,7 +1718,7 @@
   }
 
   // =========================================================================
-  // 5. ERROR MASK VIDEO + INTERACTIVE 5-SCENE x 3/6/9-VIEW OVERLAY INSPECTOR
+  // 5. DISTORTION MAP VIDEO + INTERACTIVE 5-SCENE x 3/6/9-VIEW OVERLAY INSPECTOR
   // =========================================================================
   const MASK_SCENES = [
     { slug: 'dl3dv_statue', title: 'Park statue', meta: 'DL3DV-140 · Outdoor' },
@@ -1770,18 +1770,26 @@
       clips.forEach((button, i) => button.setAttribute('aria-pressed', i === current));
       const button = clips[current];
       byId('mask-clip-name').textContent = button.title;
-      video.setAttribute('aria-label', button.title + ' · 3DGS input, predicted and ground-truth error maps');
+      video.setAttribute('aria-label', button.title + ' · 3DGS input, predicted and ground-truth distortion maps');
       video.dataset.src = 'assets/videos/mask_trajectory_' + button.dataset.maskClip + '_v3.mp4?v=2';
       if (!initial) loadClip();
       player.sync();
     }
 
     // Repack the five 384 × 216 panels from the same decoded frame on phones.
-    const labels = ['Input 3DGS', '3DGS-Enhancer', 'ArtifactWorld', 'FVD-Enhancer', 'GT error map'];
+    const labels = [...document.querySelectorAll('.mask-methods span')].map(el => el.textContent);
+    const gradient = byId('mask-gradient');
+    let scaleReady = false;
     function paint() {
-      if (!compact.matches) return;
+      if (!compact.matches && scaleReady) return;
       const source = video.readyState >= 2 ? video : previews[current];
       if (source !== video && !source?.naturalWidth) return;
+      // All four clips share the same scale. Sample it once without the embedded captions.
+      if (!scaleReady) {
+        gradient.getContext('2d').drawImage(source, 812, 273, 340, 8, 0, 0, 340, 8);
+        scaleReady = true;
+      }
+      if (!compact.matches) return;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#f6f7f0';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1796,11 +1804,11 @@
         ctx.fillText(name, x + 192, y + 32);
         ctx.drawImage(source, 10 + 390 * i, 46, 384, 216, x, y + 44, 384, 216);
       });
-      ctx.fillText('Error', 592, 102);
-      ctx.drawImage(source, 812, 273, 340, 8, 422, 128, 340, 22);
+      ctx.fillText('Distortion', 592, 102);
+      ctx.drawImage(gradient, 422, 128, 340, 22);
       ctx.font = '26px system-ui';
-      ctx.fillText('0 · Low', 470, 192);
-      ctx.fillText('High · 1', 712, 192);
+      ctx.fillText('Low (0.0)', 482, 192);
+      ctx.fillText('High (1.0)', 696, 192);
     }
     onFrames(video, paint);
     compact.addEventListener('change', paint);
@@ -1849,7 +1857,7 @@
       base.loading = heat.loading = 'lazy';
       base.draggable = heat.draggable = false;
       heat.className = 'mask-heat';
-      heat.alt = 'Predicted error map';
+      heat.alt = 'Predicted distortion map';
       stage.append(base, heat);
       const caption = document.createElement('figcaption');
       const heading = document.createElement('strong');
