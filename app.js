@@ -434,7 +434,22 @@
       const id = 'split_' + mode + '_' + key;
       let position = 50, fit = 1;
       let resumeAt = 0, heldPosition = 50;
-      if (teaser) node.querySelector('.clip-tag.right').textContent = 'FVD-Enhancer';
+      const leftTag = stage.querySelector('.clip-tag.left');
+      const rightTag = stage.querySelector('.clip-tag.right');
+      if (teaser) rightTag.textContent = 'FVD-Enhancer';
+
+      // Measure only on layout or font changes, never during the sweep.
+      let stageWidth = 0, leftEnd = 0, rightStart = 0;
+      const tagObserver = new ResizeObserver(() => {
+        const bounds = stage.getBoundingClientRect();
+        if (!bounds.width) return;
+        stageWidth = bounds.width;
+        leftEnd = leftTag.getBoundingClientRect().right - bounds.left;
+        rightStart = rightTag.getBoundingClientRect().left - bounds.left;
+        split(position);
+      });
+      for (const element of [stage, leftTag, rightTag]) tagObserver.observe(element, {box: 'border-box'});
+
       video.dataset.src = 'assets/videos/' + id + '.mp4?v=2';
       video.muted = true;
       stage.style.backgroundImage = 'url(assets/videos/thumbs/thumb_' + id + '.webp)';
@@ -455,10 +470,18 @@
         layers.forEach((ctx, i) => ctx.drawImage(video, i * w, 0, w, h, 0, 0, w, h));
         stage.classList.add('ready');
       }
+      // Fade over the last 12px and leave 5px clear even during fast drags.
+      function tagOpacity(gap) {
+        return Math.max(0, Math.min(1, (gap - 5) / 12));
+      }
       function split(pct) {
         position = Math.min(100, Math.max(0, pct));
         bar.setAttribute('aria-valuenow', Math.round(position));
-        stage.style.setProperty('--split', 50 + (position - 50) * fit + '%');
+        const cut = 50 + (position - 50) * fit;
+        stage.style.setProperty('--split', cut + '%');
+        const x = stageWidth * cut / 100;
+        leftTag.style.opacity = tagOpacity(x - leftEnd);
+        rightTag.style.opacity = tagOpacity(rightStart - x);
       }
       function hold(delay = 4000) {
         heldPosition = position;
@@ -510,12 +533,13 @@
       onFrames(video, paint);
       track.append(node);
       observer.observe(stage);
-      return { node, stage, video, name, follow, resetSweep, visible: false };
+      return { node, stage, video, name, follow, resetSweep, tagObserver, visible: false };
     }
 
     function setScenes(mode, scenes) {
       observer.disconnect();
-      for (const {video} of items) {
+      for (const {video, tagObserver} of items) {
+        tagObserver.disconnect();
         video.pause();
         video.removeAttribute('src');
         video.load();
