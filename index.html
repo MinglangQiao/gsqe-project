@@ -36,6 +36,7 @@
       <li><a href="#top">Overview</a></li>
       <li><a href="#explorer">Enhanced views</a></li>
       <li><a href="#efficiency">Quality &amp; speed</a></li>
+      <li><a href="#comparisons">Comparisons</a></li>
       <li><a href="#insights">Motivation</a>
         <ol>
           <li><a href="#observations">Uneven quality</a></li>
@@ -43,7 +44,6 @@
         </ol>
       </li>
       <li><a href="#method">Method</a></li>
-      <li><a href="#comparisons">Comparisons</a></li>
       <li><a href="#consistency">Consistency</a></li>
       <li><a href="#mask-demo">Distortion maps</a></li>
       <li><a href="#geometry">3D geometry</a></li>
@@ -187,6 +187,51 @@
           <p class="race-note"><b>Ours-Flash</b> finishes 49 frames in <b>7.3s</b> vs. ArtifactWorld <b>48.5s</b> (6.6&times;) &amp; GSFixer <b>212.3s</b> (29&times;).</p>
         </div>
       </div>
+    </section>
+
+    <!-- ==================== MULTI-METHOD 2x4 COMPARISON VIDEOS ==================== -->
+    <section id="comparisons" class="container content-section" aria-labelledby="comparisons-heading">
+      <div class="explorer-toolbar">
+        <div>
+          <span class="eyebrow">Results</span>
+          <h2 id="comparisons-heading">Method comparison</h2>
+        </div>
+        <div class="segmented" role="group" aria-label="Comparison task">
+          <button class="seg-btn active" type="button" aria-pressed="true" data-grid-tab="qe">Video enhancement</button>
+          <button class="seg-btn" type="button" aria-pressed="false" data-grid-tab="qf">3DGS fine-tuning</button>
+        </div>
+      </div>
+
+      <div class="scene-pills" id="grid-scene-pills" role="group" aria-label="Select comparison scene"></div>
+
+      <figure class="grid-video-card">
+        <div class="grid-video-wrap">
+          <div class="grid-tiles" role="group" aria-label="Synchronized methods"></div>
+          <video id="grid-video" tabindex="0" role="button" aria-keyshortcuts="Space Enter" muted playsinline preload="none"></video>
+          <img class="grid-preview" alt="" hidden fetchpriority="high">
+        </div>
+        <figcaption class="grid-video-footer">
+          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views</b> &mdash; Sharper, temporally consistent novel views.</div>
+          <div class="timeline-wrap">
+            <input id="grid-scrub" type="range" min="0" max="1000" value="0" aria-label="Seek multi-method comparison video">
+          </div>
+        </figcaption>
+      </figure>
+
+      <ul class="metric-strip" aria-label="Key results">
+        <li>
+          <strong>36 / 36 <small>first place</small></strong>
+          <span>After 3DGS fine-tuning across four datasets, with up to <b>+5.00&nbsp;dB</b> PSNR on DL3DV‑140.</span>
+        </li>
+        <li>
+          <strong>11.8% <small>vs 31.0%</small></strong>
+          <span>High-quality patches that lose PSNR. <b>Ours</b> vs GSFixer on DL3DV‑140 (3 views).</span>
+        </li>
+        <li>
+          <strong>6.69 FPS <small>up to 29&times;</small></strong>
+          <span><b>Ours-Flash</b> runs 6.6&times; as fast as ArtifactWorld and 29&times; as fast as GSFixer.</span>
+        </li>
+      </ul>
     </section>
 
     <section id="insights" class="container content-section" aria-labelledby="insights-heading">
@@ -350,51 +395,6 @@
         </div>
         <label class="story-timeline">Camera path <input id="story-seek" type="range" min="0" max="46" value="0" aria-label="Camera position"><output id="story-frame">01 / 47</output></label>
       </div>
-    </section>
-
-    <!-- ==================== 4. MULTI-METHOD 2x4 COMPARISON VIDEOS ==================== -->
-    <section id="comparisons" class="container content-section" aria-labelledby="comparisons-heading">
-      <div class="explorer-toolbar">
-        <div>
-          <span class="eyebrow">Results</span>
-          <h2 id="comparisons-heading">Method comparison</h2>
-        </div>
-        <div class="segmented" role="group" aria-label="Comparison task">
-          <button class="seg-btn active" type="button" aria-pressed="true" data-grid-tab="qe">Video enhancement</button>
-          <button class="seg-btn" type="button" aria-pressed="false" data-grid-tab="qf">3DGS fine-tuning</button>
-        </div>
-      </div>
-
-      <div class="scene-pills" id="grid-scene-pills" role="group" aria-label="Select comparison scene"></div>
-
-      <figure class="grid-video-card">
-        <div class="grid-video-wrap">
-          <div class="grid-tiles" role="group" aria-label="Synchronized methods"></div>
-          <video id="grid-video" tabindex="0" role="button" aria-keyshortcuts="Space Enter" muted playsinline preload="none"></video>
-          <img class="grid-preview" alt="" hidden fetchpriority="high">
-        </div>
-        <figcaption class="grid-video-footer">
-          <div id="grid-caption" aria-live="polite"><b>DL3DV-140 &middot; 3 Views</b> &mdash; Sharper, temporally consistent novel views.</div>
-          <div class="timeline-wrap">
-            <input id="grid-scrub" type="range" min="0" max="1000" value="0" aria-label="Seek multi-method comparison video">
-          </div>
-        </figcaption>
-      </figure>
-
-      <ul class="metric-strip" aria-label="Key results">
-        <li>
-          <strong>36 / 36 <small>first place</small></strong>
-          <span>After 3DGS fine-tuning across four datasets, with up to <b>+5.00&nbsp;dB</b> PSNR on DL3DV‑140.</span>
-        </li>
-        <li>
-          <strong>11.8% <small>vs 31.0%</small></strong>
-          <span>High-quality patches that lose PSNR. <b>Ours</b> vs GSFixer on DL3DV‑140 (3 views).</span>
-        </li>
-        <li>
-          <strong>6.69 FPS <small>up to 29&times;</small></strong>
-          <span><b>Ours-Flash</b> runs 6.6&times; as fast as ArtifactWorld and 29&times; as fast as GSFixer.</span>
-        </li>
-      </ul>
     </section>
 
     <section id="consistency" class="container content-section" aria-labelledby="consistency-heading">
