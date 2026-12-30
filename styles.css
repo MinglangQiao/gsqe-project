@@ -208,6 +208,8 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   font-size: clamp(15px, 1.15vw, 16.5px);
   line-height: 1.6;
   color: var(--ink-soft);
+  text-align: justify;
+  text-align-last: left;
   text-wrap: pretty;
 }
 
@@ -330,7 +332,7 @@ img, video, canvas, svg { display: block; max-width: 100%; }
   .reconstruction-title { grid-area: title; margin-bottom: clamp(32px, 3vw, 46px); }
   .authors { grid-area: authors; margin-top: 0; max-width: 400px; align-self: start; }
   .affiliations { grid-area: affil; display: grid; gap: 1px; margin-top: 12px; }
-  .hero-lede { grid-area: lede; margin-top: 22px; max-width: 42ch; align-self: start; }
+  .hero-lede { grid-area: lede; margin-top: 22px; max-width: 40ch; align-self: start; }
   /* Align the review status to the thumbnails, leaving the 10 + 18px caption below. */
   .hero-links { grid-area: links; align-self: end; margin-bottom: 28px; }
   .hero-links .button-muted { flex-basis: 100%; }
